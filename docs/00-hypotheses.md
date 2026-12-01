@@ -10,7 +10,7 @@
 
 ## Hypothèses (modifiables)
 1. **Langue** : interface en français uniquement, tutoiement, ton « coach ».
-2. **Tableau de bord rouge** : le score **Santé** est mis en avant (grand anneau). Les 4 autres sont alignés dessous. Les 5 restent cliquables.
+2. **Tableau de bord** : le score **Santé** est mis en avant (grand anneau). Les 4 autres sont alignés dessous. Les 5 restent cliquables.
 3. **Tendance 7 jours** : écart entre le score du jour et la moyenne des 7 jours précédents. Au-delà de +3 points, flèche ↑. En dessous de −3 points, flèche ↓. Entre les deux, flèche →.
 4. **Fiabilité** : couverture des données × fraîcheur. Elle est représentée par 3 barres (élevée, moyenne ou faible). En dessous de 35 % de couverture, le score affiche « — ».
 5. **Données montre manquantes** : on reprend la dernière valeur reçue pendant 3 jours au plus, avec une fiabilité dégressive. Au-delà, la composante est considérée comme manquante.
