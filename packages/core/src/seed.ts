@@ -8,6 +8,8 @@
  */
 import { mockGarminPayloads } from './providers/garmin';
 import { mockPolarPayloads } from './providers/polar';
+import { mockOuraPayloads } from './providers/oura';
+import { learnModels } from './normalization';
 import type { SimDay } from './providers/sim';
 import { generateReturnPlan, planCalendarItems } from './rehab';
 import { emptyStore, ingest, type DataStore } from './store';
@@ -233,6 +235,8 @@ export function buildDemoStore(now = new Date()): DataStore {
   const polarPairedAt = new Date(atTime(addDays(today, -4), 10).getTime());
   s.devices = [
     dev({ id: 'dev_lucas_garmin', operatorId: DEMO_IDS.lucas, provider: 'garmin', kind: 'watch', model: 'Garmin Forerunner 965', pairedAt: ago(120) }),
+    // Lucas porte aussi une bague : deux capteurs sur les mêmes nuits → arbitrage + facteurs appris par recouvrement
+    dev({ id: 'dev_lucas_oura', operatorId: DEMO_IDS.lucas, provider: 'oura', kind: 'ring', model: 'Oura Ring 4', pairedAt: ago(60) }),
     dev({ id: 'dev_karim_garmin', operatorId: DEMO_IDS.karim, provider: 'garmin', kind: 'watch', model: 'Garmin Fenix 7', pairedAt: ago(200), active: false }),
     dev({ id: 'dev_karim_polar', operatorId: DEMO_IDS.karim, provider: 'polar', kind: 'watch', model: 'Polar Vantage V3', pairedAt: polarPairedAt.toISOString() }),
     dev({ id: 'dev_thomas_garmin', operatorId: DEMO_IDS.thomas, provider: 'garmin', kind: 'watch', model: 'Garmin Instinct 2X', pairedAt: ago(300) }),
@@ -267,6 +271,7 @@ export function buildDemoStore(now = new Date()): DataStore {
       };
       const d = truncateToNow(day, now, isToday);
       ingest(s, 'dev_lucas_garmin', 'push', mockGarminPayloads(d, r, 'lucas'), syncAt(7.3));
+      ingest(s, 'dev_lucas_oura', 'pull', mockOuraPayloads(d, rng(hashString(`lucas-oura${date}`)), 'lucas'), syncAt(7.1));
       setTemp(s, DEMO_IDS.lucas, date, day.ambientTempC);
 
       // Repas, presque tous photographiés
@@ -355,7 +360,9 @@ export function buildDemoStore(now = new Date()): DataStore {
       const t = i / DAYS;
       const day: SimDay = {
         date,
-        sleep: { bedtime: 24.3 + r.normal(0, 0.8), durationMin: 415 - t * 35 + r.normal(0, 35), deepPct: 0.15 - t * 0.02, remPct: 0.19, awakeMin: 30 + t * 12 + r.range(0, 12) },
+        // L'Instinct 2X sous-estime le sommeil d'environ 20 % (valeur brute = 0,8 × réalité) :
+        // la table du référentiel le corrige (×1,25) pour le rendre comparable à la référence.
+        sleep: { bedtime: 24.3 + r.normal(0, 0.8), durationMin: (415 - t * 35 + r.normal(0, 35)) * 0.8, deepPct: 0.15 - t * 0.02, remPct: 0.19, awakeMin: 30 + t * 12 + r.range(0, 12) },
         hrv: 61 - t * 9 + r.normal(0, 5),
         restingHr: 55.5 + t * 4 + r.normal(0, 1.4),
         steps: 9200 - t * 2500 + r.normal(0, 2200),
@@ -472,6 +479,16 @@ export function buildDemoStore(now = new Date()): DataStore {
     { id: 'log2', operatorId: DEMO_IDS.karim, actorId: DEMO_IDS.doc, actorRole: 'doc', action: 'Modification du Plan de retour', at: ago(7, 8) },
     { id: 'log3', operatorId: DEMO_IDS.lucas, actorId: DEMO_IDS.doc, actorRole: 'doc', action: 'Consultation du suivi', at: ago(2, 17.8) },
   );
+
+  // ── Référentiel capteurs ──
+  s.normalization = {
+    referenceModel: 'Garmin Forerunner 965',
+    models: [
+      { model: 'Garmin Instinct 2X', provider: 'garmin', factors: { sleepMin: { scale: 1.25, offset: 0 } }, source: 'manual', updatedAt: ago(30) },
+    ],
+  };
+  // Facteurs des autres modèles appris sur la cohorte (paires « même nuit » avec la référence)
+  s.normalization.models.push(...learnModels(s, now));
 
   s.generatedAt = now.toISOString();
   return s;

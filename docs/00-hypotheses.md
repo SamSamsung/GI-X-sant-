@@ -40,4 +40,4 @@
     - **score Santé en chute** : 15 points ou plus sous sa moyenne 7 jours ;
     - **douleur persistante** : même zone à 3/5 ou plus, 3 fois en 5 jours ;
     - **rééducation non suivie** : 2 jours sans exercice pendant une phase en cours.
-19. **Confidentialité IA** : avant la mise en production, il faut un accord de traitement des données (DPA) avec Anthropic, et une mention dans le consentement, car les photos de repas sortent de l'hébergement HDS.
+19. **Confidentialité IA** : avant la mise en production, il faut un accord de traitement des données (DPA) avec Anthropic, et une mention dans le consentement, car les photos de repas sortent du système interne. Base de données et authentification : gérées en interne par l'entreprise (`docs/06`).

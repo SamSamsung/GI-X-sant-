@@ -12,7 +12,7 @@ Fichier : `types.ts`. Toutes les sources (Garmin, Polar, saisie, IA) sont conver
 |---|---|---|
 | `User` | rôle (`operator`, `doc`, `chief` v2), nom, indicatif | — |
 | `OperatorProfile` | `personal` (sexe, date de naissance, taille, poids, masse grasse, activité, séances/semaine, besoin de sommeil, alimentation), `goal` (type, rythme, poids visé), boissons, modules, rappels | saisie |
-| `Device` + `CalibrationProfile` | montre, date d'appairage, fin de calibration (+ 7 j), dernière synchro, facteurs de normalisation | auto |
+| `Device` + `CalibrationProfile` + `NormalizationConfig` | montre, bague, bracelet ou téléphone ; appairage, fin de calibration (+ 7 j), dernière synchro ; facteurs personnels ; modèle de référence et facteurs par modèle | auto |
 | `SleepSession` | début, fin, phases (éveil, paradoxal, léger, profond), VFC, FC repos, ressenti au réveil | auto / saisie |
 | `DailyMetrics` | pas, kcal actives, FC repos, stress, énergie (Body Battery / recharge), température | auto |
 | `Activity` | type, durée, FC moyenne, kcal, charge, effort ressenti (RPE) | auto / saisie |
@@ -201,11 +201,14 @@ Fichiers : `packages/ai/src/index.ts`, `meal-ai.ts`.
 
 ---
 
-## 4.6 Calibration inter-montres
+## 4.6 Référentiel capteurs et calibration
 
-Fichier : `calibration.ts`. À chaque nouvel appareil, la calibration dure **7 jours**, et les scores sont « provisoires » pendant ce temps.
-- **Pendant** : on applique des a priori par marque (Polar VFC × 1/1,10 ; Apple SDNN → RMSSD × 1,6 ; Suunto × 0,95).
-- **Après** : on calcule des facteurs propres à l'opérateur. Pour la VFC, `facteur = moyenne de la base précédente ÷ moyenne des nouvelles valeurs`. Pour la FC repos, `décalage = base − nouvelle moyenne` (3 valeurs minimum).
+Fichiers : `normalization.ts`, `calibration.ts`, `sources.ts`. Détail complet dans `docs/05-capteurs-synchronisation.md`.
+- **Conversion** : toutes les mesures sont ramenées au **modèle de référence** par `valeur × facteur (+ décalage)`. Un modèle qui mesure 20 % de sommeil en moins reçoit **× 1,25** (1 ÷ 0,8), pas × 1,2.
+- **Ordre des facteurs** : personnels (appris en 7 jours) → modèle (table de l'organisation, saisie ou apprise sur la cohorte) → marque → aucun.
+- **Apprentissage** : rapport des moyennes sur les jours portés en même temps qu'un autre capteur (au moins 3 paires), sinon comparaison à la ligne de base des 28 jours précédents. Pour la FC repos, différence des moyennes.
+- **Données brutes conservées** : la conversion se fait à la lecture, et un facteur modifié recalcule tout l'historique.
+- **Plusieurs capteurs** : arbitrage par catégorie (sommeil et cœur : bague → bracelet → montre ; pas : montre d'abord) ; les séances qui se chevauchent sur au moins 50 % sont fusionnées.
 
 ---
 

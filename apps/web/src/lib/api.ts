@@ -14,6 +14,9 @@ import {
   docOverview,
   getAudit,
   getHistory,
+  getDevicesView,
+  getNormalizationView,
+  dispatchOrg,
   getProfileView,
   getRecovery,
   getScoreDetail,
@@ -26,6 +29,7 @@ import {
   type Actor,
   type Alert,
   type Command,
+  type OrgCommand,
   type DashboardDTO,
   type DataStore,
   type HistoryKind,
@@ -42,6 +46,8 @@ export type AuditRow = ReturnType<typeof getAudit>[number];
 export type DocRow = ReturnType<typeof docOverview>[number];
 export type ProfileView = ReturnType<typeof getProfileView>;
 export type Recovery = ReturnType<typeof getRecovery>;
+export type DevicesView = ReturnType<typeof getDevicesView>;
+export type NormalizationView = ReturnType<typeof getNormalizationView>;
 export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistory>, { kind: K }>;
 
 export interface Api {
@@ -54,6 +60,9 @@ export interface Api {
   history<K extends HistoryKind>(opId: string, kind: K): Promise<History<K>>;
   profile(opId: string): Promise<ProfileView>;
   recovery(opId: string): Promise<Recovery>;
+  devices(opId: string): Promise<DevicesView>;
+  normalization(): Promise<NormalizationView>;
+  orgCommand(cmd: OrgCommand): Promise<unknown>;
   /** Export complet (droit d'accès / portabilité). */
   exportData(opId: string): Promise<unknown>;
   command(opId: string, cmd: Command): Promise<unknown>;
@@ -114,6 +123,9 @@ class HttpApi implements Api {
   history<K extends HistoryKind>(id: string, kind: K) { return this.req<History<K>>(`/operators/${id}/history/${kind}`); }
   profile(id: string) { return this.req<ProfileView>(`/operators/${id}/profile`); }
   recovery(id: string) { return this.req<Recovery>(`/operators/${id}/recovery`); }
+  devices(id: string) { return this.req<DevicesView>(`/operators/${id}/devices`); }
+  normalization() { return this.req<NormalizationView>('/normalization'); }
+  async orgCommand(command: OrgCommand) { return (await this.req<{ result: unknown }>('/normalization/commands', { method: 'POST', body: JSON.stringify({ command }) })).result; }
   exportData(id: string) { return this.req<unknown>(`/operators/${id}/export`); }
   async command(id: string, command: Command) { return (await this.req<{ result: unknown }>(`/operators/${id}/commands`, { method: 'POST', body: JSON.stringify({ command }) })).result; }
   myAudit() { return this.req<AuditRow[]>('/me/audit'); }
@@ -184,6 +196,13 @@ class LocalApi implements Api {
   async history<K extends HistoryKind>(id: string, kind: K) { return structuredClone(getHistory(this.store, id, kind, new Date())) as History<K>; }
   async profile(id: string) { return structuredClone(getProfileView(this.store, id, new Date())); }
   async recovery(id: string) { return structuredClone(getRecovery(this.store, id, new Date())); }
+  async devices(id: string) { return structuredClone(getDevicesView(this.store, id, new Date())); }
+  async normalization() { return structuredClone(getNormalizationView(this.store)); }
+  async orgCommand(cmd: OrgCommand) {
+    const r = dispatchOrg(this.store, this.actor, cmd, new Date());
+    this.save();
+    return structuredClone(r);
+  }
   async exportData(id: string) {
     const s = this.store;
     const mine = <T extends { operatorId: string }>(xs: T[]) => xs.filter((x) => x.operatorId === id);

@@ -1,4 +1,3 @@
-import { applyCalibration } from './calibration';
 import { providers } from './providers';
 import type { NormalizedBatch } from './providers/types';
 import type {
@@ -8,6 +7,7 @@ import type {
   Alert,
   CalendarItem,
   CalibrationProfile,
+  NormalizationConfig,
   CheckIn,
   Consent,
   DailyMetrics,
@@ -33,6 +33,8 @@ export interface DataStore {
   consents: Consent[];
   devices: Device[];
   calibrations: CalibrationProfile[];
+  /** Référentiel capteurs de l'organisation (modèle de référence + facteurs par modèle). */
+  normalization: NormalizationConfig;
   sleeps: SleepSession[];
   dailies: DailyMetrics[];
   activities: Activity[];
@@ -68,6 +70,7 @@ export const emptyStore = (): DataStore => ({
   consents: [],
   devices: [],
   calibrations: [],
+  normalization: { referenceModel: 'Garmin Forerunner 965', models: [] },
   sleeps: [],
   dailies: [],
   activities: [],
@@ -113,8 +116,8 @@ export function ingest(store: DataStore, deviceId: string, payloadType: string, 
   const adapter = providers[device.provider];
   if (!adapter) throw new Error(`Aucun adaptateur pour ${device.provider}`);
   const raw = adapter.normalize(payloadType, payload, { operatorId: device.operatorId, device });
-  const calib = store.calibrations.find((c) => c.deviceId === device.id);
-  const batch = applyCalibration(raw, device, calib, now);
+  // Les valeurs sont stockées BRUTES : la conversion au modèle de référence se fait à la lecture
+  const batch = raw;
   mergeBatch(store, batch);
   device.lastSyncAt = now.toISOString();
   return batch;

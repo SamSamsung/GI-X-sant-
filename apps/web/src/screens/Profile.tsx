@@ -2,6 +2,7 @@ import { Bell, Download, LogOut, Pencil, ShieldCheck, Target, Trash2, User } fro
 import { useEffect, useMemo, useState } from 'react';
 import { computeTargets, GOALS, toISODate, type AccessLogEntry, type Goal, type PersonalInfo } from '@gix/core';
 import { BottomNav, type Tab } from '../components/BottomNav';
+import { DevicesCard } from '../components/DevicesCard';
 import { DrinkIcon, fmtVolume } from '../components/DrinkIcon';
 import { Stepper, Toggle } from '../components/Form';
 import { GoalPicker, PersonalForm, TargetsCard } from '../components/ProfileForms';
@@ -99,6 +100,8 @@ export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: A
           <p className="w-sub" style={{ margin: '2px 0 0' }}>Depuis le {new Date(`${p.goal.since}T12:00:00`).toLocaleDateString('fr-FR')} · tes notes Nutrition, Sommeil et Forme s'appuient sur ces cibles.</p>
           <TargetsCard plan={view.plan} weightKg={p.personal.weightKg} goal={p.goal} />
         </div>
+
+        <DevicesCard api={api} opId={opId} rev={rev + local} onChanged={refresh} />
 
         {/* Boissons */}
         <div className="card">

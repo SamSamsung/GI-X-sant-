@@ -24,7 +24,7 @@ Légende :
 | Agenda plein écran, ajout d'entraînement | ✅ | |
 | Export vers le calendrier du téléphone (.ics) | ✅ / 🔌 | Fichier .ics téléchargeable ; l'abonnement automatique (URL privée) demande l'API hébergée |
 | Rappels intelligents (3/jour max, réglable) | ✅ | Affichés dans l'app ; notification du téléphone si autorisée et l'app ouverte |
-| Notifications push app fermée | 🔌 | Demande un serveur de push (Web Push) sur l'hébergement HDS |
+| Notifications push app fermée | 🔌 | Demande un serveur Web Push interne |
 | Série de jours, badges | ✅ | Sans aucune comparaison avec les autres |
 | Personnalisation des modules (glisser-déposer) | ✅ | |
 | Profil : partage (retirer / accorder), journal du staff, mes actions | ✅ | |
@@ -34,11 +34,12 @@ Légende :
 
 | Fonction | État | Détail |
 |---|---|---|
-| Format interne unique + adaptateurs Garmin et Polar | ✅ | Les données de démo passent par les vrais adaptateurs |
-| Connexion Garmin réelle (OAuth + webhooks) | 🔌 | Demande la validation partenaire Garmin. Le point d'entrée webhook, la file avec reprise et le mock au format réel sont prêts |
-| Polar, Suunto, Apple Santé, Health Connect réels | 🔌 | Polar : adaptateur prêt. Les autres sont déclarés, leur adaptateur reste à écrire |
-| Calibration 7 jours, scores provisoires | ✅ | |
-| Première synchro à l'inscription | ✅ (simulée) | Garmin et Polar : nuit simulée au format natif |
+| Format interne unique + adaptateurs Garmin, Polar, Apple Santé, WHOOP, Oura | ✅ | Les données de démo passent par les vrais adaptateurs |
+| Plusieurs capteurs portés en même temps | ✅ | Arbitrage par catégorie, séances en double fusionnées, source forçable (Profil → Mes appareils) |
+| Référentiel (modèle de référence + facteurs par modèle) | ✅ | Doc → « Référentiel capteurs » ; facteurs personnels appris en 7 jours ; recalcul de l'historique |
+| Appairer, retirer, recalibrer un appareil | ✅ (simulé) | Première synchro simulée au format natif de la marque |
+| Accès réels Garmin, WHOOP, Oura, Polar | 🔌 | Comptes et validations partenaires des marques |
+| Apple Watch / Android (Health Connect) | 🔌 | App compagnon iOS/Android à développer (pas d'API cloud) |
 | Capteur de glycémie | ⛔ | Retiré à la demande (adaptateur conservé pour plus tard) |
 
 ## Doc (espace staff)
@@ -53,7 +54,7 @@ Légende :
 | Consignes, rendez-vous (rappel veille + 1 h avant), douleurs | ✅ | |
 | Historiques modifiables (mêmes écrans que l'opérateur) | ✅ | |
 | Journal par opérateur, « Mes actions » | ✅ | |
-| Synchronisation Doc ↔ opérateur | ✅ / 🔌 | En direct entre onglets ; entre appareils, il faut l'API hébergée (Vercel n'a pas de base de données) |
+| Synchronisation Doc ↔ opérateur | ✅ / 🔌 | En direct entre onglets ; entre appareils, via l'API branchée sur la base interne |
 
 ## Plateforme
 
@@ -61,12 +62,12 @@ Légende :
 |---|---|---|
 | API REST avec rôles et contrôle d'accès | ✅ | `apps/api` en local ; toutes les écritures passent par le même moteur que l'app |
 | Déploiement de la PWA (Vercel) | ✅ | Mode démo hors-ligne, données fictives |
-| Hébergement HDS + base chiffrée | 🔌 | À choisir (hébergeur certifié HDS en France) ; requis pour de vraies données |
-| Authentification forte (MFA Doc) | 🔌 | La démo choisit un profil ; production : fournisseur d'identité + MFA |
+| Base de données | 🔌 interne | Gérée en interne par l'entreprise : adaptateur `StoreAdapter` à brancher (référence JSON fournie), voir `docs/06` |
+| Authentification | 🔌 interne | SSO interne en amont (mode `GIX_AUTH=proxy`, en-têtes de confiance) ; MFA côté SSO ; voir `docs/06` |
 | Rôle Chef (tendances anonymisées) | ⛔ | v2 : rôle et endpoint réservés, non développés |
 
 ## Ce qu'il faut pour passer « 🔌 » à « ✅ »
-1. **Clé API Claude**, dans `ANTHROPIC_API_KEY` sur Vercel : analyse réelle des repas.
-2. **Accès partenaire Garmin Health API** : vraies données montre.
-3. **Hébergeur HDS** : héberger `apps/api` avec PostgreSQL chiffré, pour la synchronisation entre appareils, le push, l'abonnement calendrier et l'authentification forte.
-4. **DPA avec Anthropic** et mention dans le consentement : les photos de repas sortent de l'hébergement HDS.
+1. **Clé API Claude** (`ANTHROPIC_API_KEY`) : analyse réelle des repas.
+2. **Accès partenaires** Garmin, WHOOP, Oura (et Polar), plus l'**app compagnon** iOS/Android pour Apple Santé et Health Connect.
+3. **Base et SSO internes** : écrire l'adaptateur de stockage, placer l'API derrière le SSO (`docs/06`). La synchronisation entre appareils, l'abonnement calendrier et le push suivent.
+4. **DPA avec Anthropic** et mention dans le consentement : les photos de repas sortent du système interne.

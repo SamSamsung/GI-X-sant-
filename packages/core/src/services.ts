@@ -7,8 +7,12 @@ import { canAccessOperator, type Actor, type Permission } from './access';
 import { buildContext } from './context';
 import { findExercise, generateReturnPlan, planCalendarItems } from './rehab';
 import { GOALS } from './goals';
-import { mockGarminPayloads, mockPolarPayloads, providers } from './providers';
+import { mockGarminPayloads, mockOuraPayloads, mockPolarPayloads, mockWhoopPayloads, providers } from './providers';
 import { ingest } from './store';
+import { CATEGORY_LABELS, DEFAULT_SOURCES } from './sources';
+import { factorsFor, fmtFactor, learnModels, NORM_METRICS, PROVIDER_DEFAULTS } from './normalization';
+import { calibrationStatus } from './calibration';
+import { mockAppleHealthFirst } from './pairing';
 import { SCORE_META, scoreHistory } from './scoring';
 import type { DataStore } from './store';
 import type {
@@ -18,9 +22,13 @@ import type {
   CalendarItem,
   CheckIn,
   Consent,
+  Device,
   Goal,
   PersonalInfo,
   ProviderId,
+  SourceCategory,
+  Factor,
+  NormMetric,
   DrinkPreset,
   EditInfo,
   Injury,
@@ -80,7 +88,11 @@ export type Command =
   | { type: 'onboarding.complete'; personal: PersonalInfo; goal: Pick<Goal, 'type' | 'pace' | 'targetWeightKg'>; provider: ProviderId | 'none'; layout: WidgetPref[]; consent: Consent['scope'] }
   | { type: 'data.erase' }
   | { type: 'exercise.complete'; exerciseId: string; painAfter: 0 | 1 | 2 | 3 | 4 | 5 }
-  | { type: 'plan.shiftPhase'; planId: string; phaseId: string; days: number };
+  | { type: 'plan.shiftPhase'; planId: string; phaseId: string; days: number }
+  | { type: 'device.pair'; provider: ProviderId; model?: string }
+  | { type: 'device.remove'; id: string }
+  | { type: 'device.recalibrate'; id: string }
+  | { type: 'sources.set'; category: SourceCategory; source: 'auto' | string };
 
 const PERM: Record<Command['type'], Permission> = {
   'drink.add': 'hydration:write',
@@ -114,6 +126,10 @@ const PERM: Record<Command['type'], Permission> = {
   'data.erase': 'account:delete',
   'exercise.complete': 'checkin:write',
   'plan.shiftPhase': 'plan:write',
+  'device.pair': 'profile:write',
+  'device.remove': 'profile:write',
+  'device.recalibrate': 'profile:write',
+  'sources.set': 'profile:write',
 };
 
 export class CommandError extends Error {
@@ -417,42 +433,7 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       profile.personal = sanitizePersonal(cmd.personal);
       profile.goal = { ...cmd.goal, since: toISODate(now) };
       profile.layout = cmd.layout.length ? cmd.layout : profile.layout;
-      if (cmd.provider !== 'none') {
-        const adapter = providers[cmd.provider];
-        const id = uid('dev');
-        store.devices.push({
-          id,
-          operatorId,
-          provider: cmd.provider,
-          kind: 'watch',
-          model: `${adapter?.label ?? cmd.provider} (connexion simulée)`,
-          pairedAt: now.toISOString(),
-          calibrationEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
-          lastSyncAt: null,
-          active: true,
-        });
-        store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'device_paired', title: `${adapter?.label ?? 'Montre'} appairée · calibration de 7 jours lancée`, addedBy: author });
-        // Démo : première synchronisation simulée (la nuit dernière), au format natif de la marque
-        if (cmd.provider === 'garmin' || cmd.provider === 'polar') {
-          const h = now.getHours() + now.getMinutes() / 60;
-          const day = {
-            date: toISODate(now),
-            sleep: { bedtime: 23.2, durationMin: 455, deepPct: 0.17, remPct: 0.21, awakeMin: 20 },
-            hrv: 64,
-            restingHr: 56,
-            steps: Math.round(9000 * clamp((h - 6) / 16, 0.05, 1)),
-            activeKcal: 380,
-            stress: 30,
-            energyHigh: 78,
-            energyLow: 40,
-            ambientTempC: 22,
-            activities: [],
-          };
-          const r = rng(hashString(operatorId));
-          const payload = cmd.provider === 'garmin' ? mockGarminPayloads(day, r, operatorId) : mockPolarPayloads(day, r, operatorId);
-          ingest(store, id, cmd.provider === 'garmin' ? 'push' : 'pull', payload, now);
-        }
-      }
+      if (cmd.provider !== 'none') pairDevice(store, operatorId, cmd.provider, author, now);
       store.consents = store.consents.filter((c) => c.operatorId !== operatorId);
       if (cmd.consent.length) store.consents.push({ operatorId, docId: profile.docId, scope: cmd.consent, grantedAt: now.toISOString(), revokedAt: null, version: '1.0' });
       profile.onboardedAt = now.toISOString();
@@ -480,6 +461,35 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       profile.onboardedAt = null;
       audit('Toutes les données ont été supprimées à la demande de l’opérateur');
       return null;
+    }
+
+    // ── Appareils & sources ──
+    case 'device.pair': {
+      const d = pairDevice(store, operatorId, cmd.provider, author, now, cmd.model);
+      audit(`Appareil ajouté : ${d.model} · calibration de 7 jours lancée`);
+      return d;
+    }
+    case 'device.remove': {
+      const d = mine(store.devices, cmd.id, 'Appareil');
+      d.active = false;
+      // Les mesures déjà reçues restent dans l'historique
+      if (profile.sources) for (const k of Object.keys(profile.sources) as SourceCategory[]) if (profile.sources[k] === d.id) profile.sources[k] = 'auto';
+      audit(`Appareil retiré : ${d.model} (son historique est conservé)`);
+      return d;
+    }
+    case 'device.recalibrate': {
+      const d = mine(store.devices, cmd.id, 'Appareil');
+      store.calibrations = store.calibrations.filter((c) => c.deviceId !== d.id);
+      d.calibrationEndsAt = new Date(now.getTime() + 7 * 86_400_000).toISOString();
+      audit(`Recalibration lancée : ${d.model} (7 jours)`);
+      return d;
+    }
+    case 'sources.set': {
+      if (cmd.source !== 'auto') mine(store.devices, cmd.source, 'Appareil');
+      profile.sources = { ...DEFAULT_SOURCES, ...(profile.sources ?? {}), [cmd.category]: cmd.source };
+      const label = cmd.source === 'auto' ? 'automatique' : store.devices.find((d) => d.id === cmd.source)?.model;
+      audit(`Source « ${CATEGORY_LABELS[cmd.category]} » : ${label}`);
+      return profile.sources;
     }
 
     // ── Rééducation ──
@@ -592,6 +602,59 @@ function sanitizePersonal(p: PersonalInfo): PersonalInfo {
     sleepNeedMin: p.sleepNeedMin === undefined || p.sleepNeedMin === null ? undefined : clamp(Math.round(p.sleepNeedMin), 360, 660),
     diet: p.diet,
   };
+}
+
+const DEFAULT_MODELS: Partial<Record<ProviderId, string>> = {
+  garmin: 'Garmin Forerunner 965',
+  polar: 'Polar Vantage V3',
+  oura: 'Oura Ring 4',
+  whoop: 'WHOOP 5.0',
+  apple_health: 'Apple Watch Series 10',
+  suunto: 'Suunto Race',
+  health_connect: 'Montre Android (Health Connect)',
+};
+
+/** Appairage : nouvel appareil en calibration 7 jours + première synchro simulée (démo) au format natif. */
+export function pairDevice(store: DataStore, operatorId: string, provider: ProviderId, author: Author, now: Date, model?: string) {
+  const adapter = providers[provider];
+  const id = uid('dev');
+  const device = {
+    id,
+    operatorId,
+    provider,
+    kind: (adapter?.kinds[0] ?? 'watch') as Device['kind'],
+    model: model ?? DEFAULT_MODELS[provider] ?? adapter?.label ?? provider,
+    pairedAt: now.toISOString(),
+    calibrationEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+    lastSyncAt: null,
+    active: true,
+  };
+  store.devices.push(device);
+  store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'device_paired', title: `${device.model} appairé · calibration de 7 jours lancée`, addedBy: author });
+  const h = now.getHours() + now.getMinutes() / 60;
+  const day = {
+    date: toISODate(now),
+    sleep: { bedtime: 23.2, durationMin: 455, deepPct: 0.17, remPct: 0.21, awakeMin: 20 },
+    hrv: 64,
+    restingHr: 56,
+    steps: Math.round(9000 * clamp((h - 6) / 16, 0.05, 1)),
+    activeKcal: 380,
+    stress: 30,
+    energyHigh: 78,
+    energyLow: 40,
+    ambientTempC: 22,
+    activities: [],
+  };
+  const r = rng(hashString(operatorId + provider));
+  const payload =
+    provider === 'garmin' ? mockGarminPayloads(day, r, operatorId)
+    : provider === 'polar' ? mockPolarPayloads(day, r, operatorId)
+    : provider === 'oura' ? mockOuraPayloads(day, r, operatorId)
+    : provider === 'whoop' ? mockWhoopPayloads(day, r, operatorId)
+    : provider === 'apple_health' ? mockAppleHealthFirst(day, r, operatorId)
+    : null;
+  if (payload) ingest(store, id, 'first_sync', payload, now);
+  return device;
 }
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -812,5 +875,104 @@ export function getRecovery(store: DataStore, operatorId: string, now = new Date
     plans,
     completionsToday: ctx.completions.filter((c) => c.date === today),
     completions14: ctx.completions.filter((c) => c.date >= addDays(today, -13)).sort((a, b) => b.at.localeCompare(a.at)),
+  };
+}
+
+// ───────────────────────── Référentiel capteurs (organisation) ─────────────────────────
+
+export type OrgCommand =
+  | { type: 'norm.setReference'; model: string }
+  | { type: 'norm.setFactor'; model: string; metric: NormMetric; factor: Factor | null }
+  | { type: 'norm.resetModel'; model: string }
+  | { type: 'norm.learn' };
+
+/** Écritures au niveau de l'organisation (référentiel) : réservées au staff santé. */
+export function dispatchOrg(store: DataStore, actor: Actor, cmd: OrgCommand, now = new Date()): unknown {
+  if (actor.role !== 'doc') throw new CommandError(403, 'Réservé au staff santé');
+  const cfg = store.normalization;
+  const audit = (summary: string) => store.audit.push({ id: uid('aud'), operatorId: 'org', actorId: actor.userId, actorRole: actor.role, action: cmd.type, summary, at: now.toISOString() });
+  switch (cmd.type) {
+    case 'norm.setReference': {
+      if (!store.devices.some((d) => d.model === cmd.model)) throw new CommandError(404, 'Modèle inconnu');
+      cfg.referenceModel = cmd.model;
+      cfg.models = cfg.models.filter((m) => m.model !== cmd.model && m.source === 'manual');
+      cfg.models.push(...learnModels(store, now));
+      store.calibrations = [];
+      audit(`Modèle de référence : ${cmd.model} (facteurs appris recalculés)`);
+      return cfg;
+    }
+    case 'norm.setFactor': {
+      let m = cfg.models.find((x) => x.model === cmd.model);
+      const device = store.devices.find((d) => d.model === cmd.model);
+      if (!device) throw new CommandError(404, 'Modèle inconnu');
+      if (!m) {
+        m = { model: cmd.model, provider: device.provider, factors: {}, source: 'manual' };
+        cfg.models.push(m);
+      }
+      if (cmd.factor) m.factors[cmd.metric] = { scale: round(clamp(cmd.factor.scale, 0.3, 3), 3), offset: round(clamp(cmd.factor.offset, -50, 50), 1) };
+      else delete m.factors[cmd.metric];
+      m.source = 'manual';
+      m.updatedAt = now.toISOString();
+      const label = NORM_METRICS.find((x) => x.id === cmd.metric)?.label ?? cmd.metric;
+      audit(`Référentiel · ${cmd.model} · ${label} : ${cmd.factor ? fmtFactor(cmd.factor, NORM_METRICS.find((x) => x.id === cmd.metric)!.kind) : 'aucune correction'}`);
+      return m;
+    }
+    case 'norm.resetModel': {
+      cfg.models = cfg.models.filter((m) => m.model !== cmd.model);
+      cfg.models.push(...learnModels(store, now).filter((m) => m.model === cmd.model));
+      audit(`Référentiel · ${cmd.model} : retour aux facteurs appris`);
+      return cfg;
+    }
+    case 'norm.learn': {
+      const manual = cfg.models.filter((m) => m.source === 'manual');
+      cfg.models = [...manual, ...learnModels(store, now)];
+      audit(`Référentiel recalculé sur la cohorte (${cfg.models.filter((m) => m.source === 'learned').length} modèles appris)`);
+      return cfg;
+    }
+  }
+}
+
+/** Vue du référentiel : modèle de référence, tous les modèles présents, facteurs et leur origine. */
+export function getNormalizationView(store: DataStore) {
+  const cfg = store.normalization;
+  const models = [...new Set(store.devices.filter((d) => d.kind !== 'cgm').map((d) => d.model))].map((model) => {
+    const devices = store.devices.filter((d) => d.model === model);
+    const entry = cfg.models.find((m) => m.model === model);
+    return {
+      model,
+      provider: devices[0].provider,
+      kind: devices[0].kind,
+      operators: new Set(devices.map((d) => d.operatorId)).size,
+      isReference: model === cfg.referenceModel,
+      entry: entry ?? null,
+      brandDefaults: PROVIDER_DEFAULTS[devices[0].provider] ?? {},
+    };
+  });
+  return { referenceModel: cfg.referenceModel, models, metrics: NORM_METRICS };
+}
+
+/** Mes appareils : état, calibration, facteurs appliqués et rôle de chacun dans l'arbitrage. */
+export function getDevicesView(store: DataStore, operatorId: string, now = new Date()) {
+  const ctx = buildContext(store, operatorId, now);
+  const lastDay = [...ctx.resolution.days.keys()].sort().at(-1);
+  const used = lastDay ? ctx.resolution.days.get(lastDay)!.used : {};
+  return {
+    referenceModel: store.normalization.referenceModel,
+    sources: { ...DEFAULT_SOURCES, ...(ctx.profile.sources ?? {}) },
+    used,
+    devices: store.devices
+      .filter((d) => d.operatorId === operatorId && d.kind !== 'cgm')
+      .map((d) => {
+        const f = factorsFor(store, d);
+        const personal = store.calibrations.find((c) => c.deviceId === d.id);
+        return {
+          ...d,
+          calibration: calibrationStatus(d, now),
+          isReference: f.isReference,
+          factors: Object.entries(f.factors).map(([metric, factor]) => ({ metric: metric as NormMetric, label: NORM_METRICS.find((m) => m.id === metric)?.label ?? metric, kind: NORM_METRICS.find((m) => m.id === metric)?.kind ?? 'ratio', factor: factor as Factor, origin: f.origin[metric as NormMetric] })),
+          personal: personal ? { method: personal.method, pairs: personal.pairs, learnedAt: personal.learnedAt } : null,
+          roles: (Object.entries(used) as Array<[SourceCategory, string]>).filter(([, id]) => id === d.id).map(([c]) => CATEGORY_LABELS[c]),
+        };
+      }),
   };
 }

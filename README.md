@@ -49,12 +49,14 @@ packages/ai     Agent IA repas (API Claude, serveur uniquement)
 api/ai          Fonctions Vercel de l'agent IA repas
 packages/core   Moteur partagé (navigateur + serveur) :
   types.ts        modèle de données interne unique
-  providers/      adaptateurs Garmin (Health API, push) / Polar (AccessLink) / Libre + mocks au format réel
+  providers/      adaptateurs Garmin, Polar, Apple Santé, WHOOP, Oura (+ Libre) avec mocks au format réel
   calibration.ts  période d'étude de 7 jours, normalisation inter-appareils
   scoring/        5 scores, fiabilité, tendance
   hydration.ts    besoin estimé (activité, chaleur, sueur)
   nutrition.ts    macros, impact glycémique estimé
   rehab.ts        génération du Plan de retour
+  normalization.ts référentiel capteurs (modèle de référence, facteurs, apprentissage)
+  sources.ts      arbitrage entre plusieurs capteurs, fusion des séances en double
   dashboard.ts    assemblage du tableau de bord
   services.ts     commandes (toutes les écritures, opérateur et Doc) + journal des actions + historiques
   alerts.ts       règles d'alertes et vue d'ensemble du Doc
@@ -70,6 +72,8 @@ docs/           arborescence, parcours, hypothèses
 - `docs/00-hypotheses.md` : décisions et hypothèses.
 - `docs/01-arborescence-parcours.md` : écrans et parcours.
 - `docs/03-etat-des-lieux.md` : ce qui fonctionne, ce qui attend une API.
+- `docs/05-capteurs-synchronisation.md` : capteurs (Garmin, Apple Watch, WHOOP, Oura…), synchronisation, **référentiel** et arbitrage entre capteurs.
+- `docs/06-integration-interne.md` : branchement de la **base de données** et de l'**authentification** internes.
 - `docs/04-calculs.md` : **tous les calculs** (modèle de données, objectifs, 5 scores, hydratation, glycémie estimée, IA repas, calibration, alertes, rappels, Plan de retour).
 
 ## Avancement des livrables

@@ -9,6 +9,7 @@
  * Détails : docs/05-capteurs-synchronisation.md.
  */
 import type { DataStore } from './store';
+import { factorsFor, normalizeDaily, normalizeSleep } from './normalization';
 import type { Activity, DailyMetrics, Device, DeviceKind, ISODate, SleepSession, SourceCategory, SourcePrefs } from './types';
 
 export const DEFAULT_SOURCES: SourcePrefs = { sleep: 'auto', heart: 'auto', activity: 'auto', workouts: 'auto' };
@@ -71,7 +72,9 @@ export function resolveSources(store: DataStore, operatorId: string): Resolution
   const src = (deviceId: string | undefined, origin: string, edited: boolean) => (origin === 'manual' || edited ? 'manual' : deviceId ?? 'manual');
 
   // ── Sommeil (+ cœur nocturne) ──
-  const sleeps = store.sleeps.filter((s) => s.operatorId === operatorId);
+  // Conversion au modèle de référence AVANT l'arbitrage : on compare des valeurs comparables
+  const factors = new Map([...devices.values()].map((d) => [d.id, factorsFor(store, d)]));
+  const sleeps = store.sleeps.filter((s) => s.operatorId === operatorId).map((s) => (s.deviceId && factors.has(s.deviceId) ? normalizeSleep(s, factors.get(s.deviceId)!) : s));
   const byDate = new Map<string, SleepSession[]>();
   for (const s of sleeps) {
     const k = `${s.date}|${s.nap ? 'nap' : 'night'}`;
@@ -95,7 +98,7 @@ export function resolveSources(store: DataStore, operatorId: string): Resolution
   }
 
   // ── Journées : fusion champ par champ ──
-  const dailies = store.dailies.filter((d) => d.operatorId === operatorId);
+  const dailies = store.dailies.filter((d) => d.operatorId === operatorId).map((d) => (d.deviceId && factors.has(d.deviceId) ? normalizeDaily(d, factors.get(d.deviceId)!) : d));
   const dByDate = new Map<string, DailyMetrics[]>();
   for (const d of dailies) dByDate.set(d.date, [...(dByDate.get(d.date) ?? []), d]);
   for (const [date, list] of dByDate) {

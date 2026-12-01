@@ -97,6 +97,7 @@ export function HistoryForme({ api, opId, rev, onChanged }: Props) {
           <button className="hist-row" onClick={() => setSteps({ date: d.date, steps: d.steps ?? 8000 })}>
             <span>
               <span className="t">Pas {byWho(d.stepsEdited ? { by: { role: 'operator' } } : undefined)}</span>
+              {d.stepsSource && !d.stepsEdited && <span className="s" style={{ display: 'block' }}>Source : {d.stepsSource}</span>}
             </span>
             <span className="v">{d.steps === null ? '—' : fmtInt(d.steps)}</span>
           </button>
@@ -105,6 +106,7 @@ export function HistoryForme({ api, opId, rev, onChanged }: Props) {
               <span>
                 <span className="t">
                   <Source origin={a.origin} /> {a.label} {byWho(a.edited)}
+                  {(a as { mergedFrom?: number }).mergedFrom ? <span className="edited">vue par {((a as { mergedFrom?: number }).mergedFrom ?? 0) + 1} capteurs</span> : null}
                 </span>
                 <span className="s">
                   {ACTIVITY_LABELS[a.type]} · {fmtTime(a.start)}
@@ -224,6 +226,14 @@ export function HistorySommeil({ api, opId, rev, onChanged }: Props) {
               {x.wakeFeeling ? ` · réveil ${MOODS[x.wakeFeeling - 1].e}` : ''}
               {x.stagesUnknown ? ' · phases inconnues' : ''}
             </span>
+            {(x as { sourceLabel?: string }).sourceLabel && (
+              <span className="s" style={{ display: 'block' }}>
+                Source : {(x as { sourceLabel?: string }).sourceLabel}
+                {(x as { heartSourceLabel?: string | null }).heartSourceLabel ? ` · cœur : ${(x as { heartSourceLabel?: string }).heartSourceLabel}` : ''}
+                {(x as { otherSources?: number }).otherSources ? ` · ${(x as { otherSources?: number }).otherSources} autre${(x as { otherSources?: number }).otherSources! > 1 ? 's' : ''} capteur${(x as { otherSources?: number }).otherSources! > 1 ? 's' : ''}` : ''}
+                {x.normalization && Math.abs(x.normalization.sleepScale - 1) > 0.01 ? ` · brut ${fmtHm(x.normalization.rawAsleepMin)} × ${x.normalization.sleepScale.toFixed(2).replace('.', ',')}` : ''}
+              </span>
+            )}
           </span>
           <span className="v">{fmtHm(x.totals.deep + x.totals.light + x.totals.rem)}</span>
         </button>

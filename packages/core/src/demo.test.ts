@@ -133,3 +133,36 @@ test('rappels : jamais plus que le maximum réglé', () => {
   dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.lucas, { type: 'notifications.update', enabled: true, maxPerDay: 1 }, now);
   assert.ok(computeReminders(store, DEMO_IDS.lucas, now).length <= 1);
 });
+
+test('référentiel : un modèle qui sous-estime le sommeil de 20 % est corrigé ×1,25, rétroactivement', async () => {
+  const { buildContext, dispatchOrg, addDays } = await import('./index');
+  const c = buildContext(store, DEMO_IDS.thomas, now);
+  const d = addDays(c.today, -5);
+  const s = c.sleeps.get(d)!;
+  const asleep = s.totals.deep + s.totals.light + s.totals.rem;
+  assert.ok(Math.abs(asleep - s.normalization!.rawAsleepMin * 1.25) <= 2);
+  assert.throws(() => dispatchOrg(store, { userId: DEMO_IDS.thomas, role: 'operator' }, { type: 'norm.setFactor', model: 'Garmin Instinct 2X', metric: 'sleepMin', factor: { scale: 1.1, offset: 0 } }, now));
+  dispatchOrg(store, { userId: DEMO_IDS.doc, role: 'doc' }, { type: 'norm.setFactor', model: 'Garmin Instinct 2X', metric: 'sleepMin', factor: { scale: 1.1, offset: 0 } }, now);
+  const s2 = buildContext(store, DEMO_IDS.thomas, now).sleeps.get(d)!;
+  assert.ok(Math.abs(s2.totals.deep + s2.totals.light + s2.totals.rem - s.normalization!.rawAsleepMin * 1.1) <= 2);
+  dispatchOrg(store, { userId: DEMO_IDS.doc, role: 'doc' }, { type: 'norm.setFactor', model: 'Garmin Instinct 2X', metric: 'sleepMin', factor: { scale: 1.25, offset: 0 } }, now);
+});
+
+test('multi-capteurs : bague pour le sommeil, montre pour les pas, séances en double fusionnées', async () => {
+  const { buildContext } = await import('./index');
+  const c = buildContext(store, DEMO_IDS.lucas, now);
+  const day = [...c.resolution.days.values()].find((r) => r.used.sleep && r.used.activity)!;
+  assert.equal(day.used.sleep, 'dev_lucas_oura');
+  assert.equal(day.used.activity, 'dev_lucas_garmin');
+  assert.ok(c.resolution.merged.size > 0);
+});
+
+test('appairer un capteur et forcer une source', async () => {
+  const { buildContext, getDevicesView } = await import('./index');
+  const op = { userId: DEMO_IDS.karim, role: 'operator' as const };
+  const ring = dispatch(store, op, DEMO_IDS.karim, { type: 'device.pair', provider: 'whoop' }, now) as { id: string };
+  assert.equal(buildContext(store, DEMO_IDS.karim, now).resolution.days.get(buildContext(store, DEMO_IDS.karim, now).today)?.used.sleep, ring.id);
+  dispatch(store, op, DEMO_IDS.karim, { type: 'sources.set', category: 'sleep', source: 'dev_karim_polar' }, now);
+  assert.equal(buildContext(store, DEMO_IDS.karim, now).resolution.days.get(buildContext(store, DEMO_IDS.karim, now).today)?.used.sleep, 'dev_karim_polar');
+  assert.ok(getDevicesView(store, DEMO_IDS.karim, now).devices.length >= 3);
+});

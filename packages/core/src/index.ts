@@ -17,3 +17,5 @@ export * from './alerts';
 export * from './meal-ai';
 export * from './goals';
 export * from './reminders';
+export * from './sources';
+export * from './normalization';

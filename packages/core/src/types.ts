@@ -63,12 +63,40 @@ export interface Device {
 }
 
 /** Coefficients de normalisation appris pendant la calibration (appareil → référentiel interne). */
+/** Mesures converties vers le modèle de référence. */
+export type NormMetric = 'sleepMin' | 'deepMin' | 'remMin' | 'awakeMin' | 'hrv' | 'restingHr' | 'steps' | 'activeKcal' | 'energy';
+
+/** valeur_référence = valeur_appareil × scale + offset. Ex. modèle qui sous-estime le sommeil de 20 % → scale 1,25. */
+export interface Factor {
+  scale: number;
+  offset: number;
+}
+
+/** Facteurs d'un modèle d'appareil vers le modèle de référence (table de l'organisation). */
+export interface ModelFactors {
+  model: string; // ex. « Garmin Instinct 2X »
+  provider: ProviderId;
+  factors: Partial<Record<NormMetric, Factor>>;
+  /** reference = le modèle de référence lui-même · manual = saisi (étude interne, constructeur) · learned = calculé sur les données · default = a priori par marque. */
+  source: 'reference' | 'manual' | 'learned' | 'default';
+  pairs?: number;
+  updatedAt?: ISODateTime;
+}
+
+export interface NormalizationConfig {
+  /** Modèle de référence : toutes les valeurs sont exprimées comme s'il les avait mesurées. */
+  referenceModel: string;
+  models: ModelFactors[];
+}
+
+/** Facteurs personnels d'un appareil pour un opérateur (appris pendant la calibration de 7 jours). */
 export interface CalibrationProfile {
   deviceId: string;
-  /** valeur_interne = valeur_appareil * scale + offset, par métrique. */
-  factors: Partial<Record<'restingHr' | 'hrv' | 'stress' | 'sleepDeep' | 'energy', { scale: number; offset: number }>>;
-  baseline: { restingHr?: number; hrv?: number; sleepMin?: number; stress?: number };
-  daysCollected: number;
+  factors: Partial<Record<NormMetric, Factor>>;
+  /** overlap = nuits/jours portés en même temps qu'un autre capteur · baseline = comparaison à la ligne de base d'avant. */
+  method: 'overlap' | 'baseline';
+  pairs: number;
+  learnedAt: ISODateTime;
 }
 
 // ───────────────────────── Profil opérateur ─────────────────────────
@@ -200,6 +228,8 @@ export interface SleepSession {
   /** Saisie manuelle sans détail des phases : la composante « phases » est alors inconnue. */
   stagesUnknown?: boolean;
   edited?: EditInfo;
+  /** Présent quand la nuit a été convertie au modèle de référence (valeur brute conservée pour l'affichage). */
+  normalization?: { rawAsleepMin: number; sleepScale: number };
 }
 
 export interface DailyMetrics {

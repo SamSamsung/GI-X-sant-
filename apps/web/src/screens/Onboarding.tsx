@@ -23,8 +23,9 @@ const SCOPES: Array<{ id: Consent['scope'][number]; label: string }> = [
 const PROVIDERS: Array<{ id: ProviderId | 'none'; label: string; hint: string }> = [
   { id: 'garmin', label: 'Garmin', hint: 'Garmin Connect' },
   { id: 'polar', label: 'Polar', hint: 'Polar Flow' },
-  { id: 'suunto', label: 'Suunto', hint: 'Suunto App' },
-  { id: 'apple_health', label: 'Apple Watch', hint: 'Apple Santé' },
+  { id: 'apple_health', label: 'Apple Watch', hint: 'Apple Santé (app compagnon iOS)' },
+  { id: 'oura', label: 'Oura Ring', hint: 'Bague · sommeil et récupération' },
+  { id: 'whoop', label: 'WHOOP', hint: 'Bracelet · récupération et effort' },
   { id: 'health_connect', label: 'Android', hint: 'Health Connect' },
   { id: 'none', label: 'Plus tard', hint: 'Je n’ai pas de montre pour l’instant' },
 ];

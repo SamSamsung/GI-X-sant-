@@ -2,8 +2,12 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Actor, Role } from '@gix/core';
 
 /**
- * Jetons signés HMAC (démo). En production : OIDC (ProSanté Connect / IdP de la structure)
- * + MFA pour le rôle médecin, sessions courtes, rotation des clés via un KMS HDS.
+ * Authentification — point de branchement de l'annuaire interne de l'entreprise.
+ *  - GIX_AUTH=demo (défaut) : jetons signés HMAC émis par /api/auth/demo (prototype).
+ *  - GIX_AUTH=proxy : l'authentification est faite en amont par le SSO interne (reverse proxy :
+ *    Keycloak, ADFS, LDAP…) qui transmet l'identité dans des en-têtes de confiance
+ *    (X-Auth-User, X-Auth-Role). L'API ne doit alors être joignable QUE par ce proxy.
+ * Voir docs/06-integration-interne.md.
  */
 const SECRET = process.env.GIX_TOKEN_SECRET ?? randomBytes(32).toString('hex');
 const TTL_MS = 12 * 3600 * 1000;
@@ -26,4 +30,16 @@ export function verifyToken(token: string | undefined): Actor | null {
   const p = JSON.parse(Buffer.from(body, 'base64url').toString()) as Actor & { exp: number; role: Role };
   if (p.exp < Date.now()) return null;
   return { userId: p.userId, role: p.role };
+}
+
+export type AuthMode = 'demo' | 'proxy';
+export const authMode = (): AuthMode => (process.env.GIX_AUTH === 'proxy' ? 'proxy' : 'demo');
+
+/** Identité transmise par le SSO interne (mode proxy). */
+export function actorFromProxyHeaders(headers: Record<string, string | string[] | undefined>): Actor | null {
+  const user = headers[(process.env.GIX_AUTH_USER_HEADER ?? 'x-auth-user').toLowerCase()];
+  const role = headers[(process.env.GIX_AUTH_ROLE_HEADER ?? 'x-auth-role').toLowerCase()];
+  if (typeof user !== 'string' || typeof role !== 'string') return null;
+  if (role !== 'operator' && role !== 'doc' && role !== 'chief') return null;
+  return { userId: user, role };
 }

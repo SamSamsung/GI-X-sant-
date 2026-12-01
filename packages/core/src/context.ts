@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { computeTargets, type TargetsPlan } from './goals';
 import type { ReturnPhase, Targets } from './types';
+import { ensureCalibrations } from './normalization';
 import { resolveSources, type Resolution } from './sources';
 import { toISODate } from './util';
 
@@ -66,6 +67,7 @@ export function buildContext(store: DataStore, operatorId: string, now = new Dat
   const devices = mine(store.devices);
   // Dernière synchro, tous capteurs portés confondus (montre, bague, bracelet, téléphone)
   const watchSyncs = devices.filter((d) => d.kind !== 'cgm' && d.lastSyncAt).map((d) => d.lastSyncAt!);
+  ensureCalibrations(store, operatorId, now);
   const resolution = resolveSources(store, operatorId);
   const days = [...resolution.days.entries()];
   const today = toISODate(now);

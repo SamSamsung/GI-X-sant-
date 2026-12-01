@@ -11,6 +11,7 @@ import type { Api, AuditRow, DemoUser, DocRow, ProfileView, Recovery } from '../
 import { scoreColor } from '../lib/theme';
 import { fmtHm, setThemeColor, timeAgo } from '../lib/ui';
 import { PainSheet } from '../widgets/CheckIn';
+import { Reference } from './Reference';
 import { ScoreDetail } from './ScoreDetail';
 
 const LVL: Record<string, string> = { act: 'À traiter', watch: 'À surveiller', info: 'Info' };
@@ -26,7 +27,7 @@ function ScorePill({ v, k }: { v: number | null; k?: ScoreKey }) {
 
 export function DocSpace({ api, me, rev, onLogout }: { api: Api; me: DemoUser; rev: number; onLogout: () => void }) {
   const [rows, setRows] = useState<DocRow[] | null>(null);
-  const [tab, setTab] = useState<'ops' | 'audit'>('ops');
+  const [tab, setTab] = useState<'ops' | 'ref' | 'audit'>('ops');
   const [audit, setAudit] = useState<AuditRow[]>([]);
   const [open, setOpen] = useState<DocRow | null>(null);
   const [local, setLocal] = useState(0);
@@ -52,10 +53,12 @@ export function DocSpace({ api, me, rev, onLogout }: { api: Api; me: DemoUser; r
           </div>
           <button className="btn sm secondary" onClick={onLogout}><LogOut size={15} aria-hidden /> Changer de profil</button>
         </div>
-        <div className="tabs" role="tablist" style={{ maxWidth: 420 }}>
+        <div className="tabs" role="tablist" style={{ maxWidth: 560 }}>
           <button role="tab" aria-selected={tab === 'ops'} className={tab === 'ops' ? 'on' : ''} onClick={() => setTab('ops')}>Opérateurs</button>
+          <button role="tab" aria-selected={tab === 'ref'} className={tab === 'ref' ? 'on' : ''} onClick={() => setTab('ref')}>Référentiel capteurs</button>
           <button role="tab" aria-selected={tab === 'audit'} className={tab === 'audit' ? 'on' : ''} onClick={() => setTab('audit')}>Mes actions</button>
         </div>
+        {tab === 'ref' && <Reference api={api} rev={rev + local} onChanged={() => setLocal((x) => x + 1)} />}
 
         {tab === 'ops' && (
           <div className="card scroll-x">

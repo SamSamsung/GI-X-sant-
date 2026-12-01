@@ -16,6 +16,9 @@ import {
   docOverview,
   getAudit,
   getHistory,
+  getDevicesView,
+  getNormalizationView,
+  dispatchOrg,
   getProfileView,
   getRecovery,
   getScoreDetail,
@@ -25,15 +28,27 @@ import {
   uid,
   type Actor,
   type Command,
+  type OrgCommand,
   type HistoryKind,
   type Permission,
   type ScoreKey,
 } from '@gix/core';
 import { aiConfigured, handleAi } from '@gix/ai';
-import { issueToken, verifyToken } from './auth';
+import { actorFromProxyHeaders, authMode, issueToken, verifyToken } from './auth';
+import { storeAdapterFromEnv } from './persistence';
 import { RetryQueue } from './queue';
 
-const store = buildDemoStore(new Date());
+// Stockage : base interne via un StoreAdapter (GIX_DATA_FILE pour l'adaptateur fichier de référence), sinon démo en mémoire
+const adapter = storeAdapterFromEnv();
+const store = (await adapter?.load()) ?? buildDemoStore(new Date());
+let saveTimer: NodeJS.Timeout | null = null;
+const persist = () => {
+  if (!adapter || saveTimer) return;
+  saveTimer = setTimeout(async () => {
+    saveTimer = null;
+    await adapter.save(store);
+  }, 300);
+};
 /** Révision des données : les clients la consultent pour se resynchroniser (Doc ↔ opérateur). */
 let revision = 1;
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 8 * 1024 * 1024 });
@@ -43,6 +58,7 @@ const queue = new RetryQueue((job) => {
   const { deviceId, summaryType, body } = job.payload as { deviceId: string; summaryType: string; body: unknown };
   ingest(store, deviceId, summaryType, body);
   revision++;
+  persist();
 });
 
 declare module 'fastify' {
@@ -53,7 +69,10 @@ declare module 'fastify' {
 
 app.addHook('onRequest', async (req) => {
   const h = req.headers.authorization;
-  req.actor = verifyToken(h?.startsWith('Bearer ') ? h.slice(7) : (req.query as Record<string, string>)?.token) ?? undefined;
+  req.actor =
+    authMode() === 'proxy'
+      ? actorFromProxyHeaders(req.headers) ?? undefined
+      : verifyToken(h?.startsWith('Bearer ') ? h.slice(7) : (req.query as Record<string, string>)?.token) ?? undefined;
 });
 
 function guard(req: FastifyRequest, reply: FastifyReply, operatorId: string, perm: Permission, action: string) {
@@ -75,6 +94,7 @@ app.get('/api/revision', async () => ({ revision }));
 
 app.get('/api/demo/users', async () => store.users.map((u) => ({ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, callsign: u.callsign })));
 app.post<{ Body: { userId: string } }>('/api/auth/demo', async (req, reply) => {
+  if (authMode() !== 'demo') return reply.code(404).send({ error: 'Connexion de démonstration désactivée' });
   const u = store.users.find((x) => x.id === req.body?.userId);
   if (!u) return reply.code(404).send({ error: 'Utilisateur inconnu' });
   return { token: issueToken({ userId: u.id, role: u.role }), user: u };
@@ -115,6 +135,7 @@ app.post<OpParams & { Body: { command: Command } }>('/api/operators/:id/commands
   try {
     const result = dispatch(store, req.actor, req.params.id, req.body.command, new Date());
     revision++;
+    persist();
     return { ok: true, result, revision };
   } catch (e) {
     if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
@@ -160,6 +181,28 @@ app.get<OpParams>('/api/operators/:id/export', async (req, reply) => {
     profile: store.profiles.find((p) => p.userId === id),
     ...Object.fromEntries((['consents', 'devices', 'sleeps', 'dailies', 'activities', 'meals', 'hydration', 'checkins', 'injuries', 'plans', 'completions', 'events', 'calendar', 'accessLog', 'audit'] as const).map((k) => [k, mine(store[k] as Array<{ operatorId: string }>)])),
   };
+});
+
+// ── Référentiel capteurs & appareils ──
+app.get('/api/normalization', async (req, reply) => {
+  if (!req.actor) return reply.code(401).send({ error: 'Authentification requise' });
+  return getNormalizationView(store);
+});
+app.post<{ Body: { command: OrgCommand } }>('/api/normalization/commands', async (req, reply) => {
+  if (!req.actor) return reply.code(401).send({ error: 'Authentification requise' });
+  try {
+    const result = dispatchOrg(store, req.actor, req.body.command, new Date());
+    revision++;
+    persist();
+    return { ok: true, result, revision };
+  } catch (e) {
+    if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
+    throw e;
+  }
+});
+app.get<OpParams>('/api/operators/:id/devices', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'dashboard:read', 'Consultation des appareils')) return;
+  return getDevicesView(store, req.params.id, new Date());
 });
 
 // ── Espace Doc ──
