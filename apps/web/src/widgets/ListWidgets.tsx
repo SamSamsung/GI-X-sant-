@@ -2,6 +2,8 @@ import { Award, CalendarCheck, Dumbbell, Info, Link2, MessageSquare, Plus, Targe
 import { useMemo, useState } from 'react';
 import { addDays, toISODate, type CalendarItem, type DashboardDTO, type EventKind } from '@gix/core';
 import { fmtTime, timeAgo } from '../lib/ui';
+import { NewBadge, useUnread } from '../lib/unread';
+import { isNew } from '@gix/core';
 
 // ───────────────────────── Journal ─────────────────────────
 
@@ -19,11 +21,13 @@ const EVENT_ICON: Record<EventKind, typeof Info> = {
 
 export function EventsWidget({ d }: { d: DashboardDTO }) {
   const [open, setOpen] = useState<string | null>(null);
+  const u = useUnread();
+  const fresh = d.events.filter((e) => u.me && isNew(e.at, e.addedBy, u.me, u.since.home)).length;
   return (
     <section className="widget" aria-label="Historique">
       <div className="w-head">
         <span className="w-title">Historique</span>
-        <span className="w-sub">Toi et ton staff peuvent ajouter</span>
+        <span className="w-sub">{fresh ? <span className="new-badge">{fresh} nouveau{fresh > 1 ? 'x' : ''}</span> : 'Toi et ton staff peuvent ajouter'}</span>
       </div>
       {d.events.length === 0 ? (
         <p className="w-sub">Rien pour l'instant.</p>
@@ -32,13 +36,13 @@ export function EventsWidget({ d }: { d: DashboardDTO }) {
           {d.events.slice(0, 6).map((e) => {
             const Icon = EVENT_ICON[e.kind];
             return (
-              <li key={e.id} className="event">
+              <li key={e.id} className={`event ${u.me && isNew(e.at, e.addedBy, u.me, u.since.home) ? 'is-new' : ''}`} style={{ borderRadius: 10, paddingLeft: 6 }}>
                 <span className="dot" aria-hidden>
                   <Icon size={16} />
                 </span>
                 <div>
                   <div className="t">
-                    {e.title}
+                    {e.title} <NewBadge area="home" at={e.at} by={e.addedBy} />
                     {e.detail && (
                       <button onClick={() => setOpen(open === e.id ? null : e.id)} aria-expanded={open === e.id} aria-label="Voir le détail" style={{ marginLeft: 6, verticalAlign: 'middle', minHeight: 24, minWidth: 24 }}>
                         <Info size={14} aria-hidden />
@@ -134,7 +138,7 @@ export function CalendarWidget({ d, icsUrl }: { d: DashboardDTO; icsUrl: () => P
             <li key={c.id}>
               <span className="h">{fmtTime(c.start)}</span>
               <div>
-                <div className="k">{KIND_LABEL[c.kind]}{c.addedBy.role === 'doc' ? ' · ajouté par le staff' : ''}</div>
+                <div className="k">{KIND_LABEL[c.kind]}{c.addedBy.role === 'doc' ? ' · ajouté par le staff' : ''} <NewBadge area="agenda" at={c.createdAt} by={c.addedBy.role === 'doc' ? c.addedBy : undefined} /></div>
                 <div className="ttl">{c.title}</div>
               </div>
             </li>

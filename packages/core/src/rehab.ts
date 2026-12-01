@@ -104,6 +104,7 @@ export function planCalendarItems(plan: ReturnPlan, today: ISODate): CalendarIte
     end: atTime(p.startDate, 8, 15).toISOString(),
     addedBy: { role: 'system' },
     synced: true,
+    createdAt: plan.updatedAt,
   }));
   const current = plan.phases.find((p) => p.status === 'current');
   if (current) {
@@ -119,6 +120,7 @@ export function planCalendarItems(plan: ReturnPlan, today: ISODate): CalendarIte
         end: atTime(d, 18, 20).toISOString(),
         addedBy: { role: 'system' },
         synced: true,
+        createdAt: plan.updatedAt,
       });
     }
   }

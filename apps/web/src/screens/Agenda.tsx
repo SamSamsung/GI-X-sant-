@@ -8,6 +8,7 @@ import { Sheet } from '../components/Sheet';
 import type { Api } from '../lib/api';
 import { setThemeColor } from '../lib/ui';
 import { CalendarWidget } from '../widgets/ListWidgets';
+import { NewBadge } from '../lib/unread';
 
 export function Agenda({ api, opId, rev, onTab, onChanged }: { api: Api; opId: string; rev: number; onTab: (t: Tab) => void; onChanged: () => void }) {
   const [d, setD] = useState<DashboardDTO | null>(null);
@@ -30,7 +31,7 @@ export function Agenda({ api, opId, rev, onTab, onChanged }: { api: Api; opId: s
           <ul className="audit">
             {upcoming.map((c) => (
               <li key={c.id}>
-                {c.title}
+                {c.title} <NewBadge area="agenda" at={c.createdAt} by={c.addedBy.role === 'doc' ? c.addedBy : undefined} />
                 <small>{new Date(c.start).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}{c.addedBy.role === 'doc' ? ' · ajouté par le staff' : ''}</small>
               </li>
             ))}

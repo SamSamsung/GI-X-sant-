@@ -8,6 +8,8 @@ import { Field } from '../components/Form';
 import { Sheet } from '../components/Sheet';
 import type { Api, Recovery } from '../lib/api';
 import { haptic, setThemeColor, timeAgo } from '../lib/ui';
+import { NewBadge, useUnread } from '../lib/unread';
+import { isNew } from '@gix/core';
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
@@ -77,6 +79,7 @@ export function Recup({ api, opId, rev, onTab, onChanged }: { api: Api; opId: st
   const [r, setR] = useState<Recovery | null>(null);
   const [report, setReport] = useState<{ zone: BodyZone | null; severity: 1 | 2 | 3; label: string } | null>(null);
   const [local, setLocal] = useState(0);
+  const unread = useUnread();
   useEffect(() => {
     setThemeColor('#F5F7F5');
     api.recovery(opId).then(setR);
@@ -95,6 +98,16 @@ export function Recup({ api, opId, rev, onTab, onChanged }: { api: Api; opId: st
     <div className="screen sub">
       <main className="page">
         <h1 className="screen-title">Récup</h1>
+        {r.recentChanges.some((e) => isNew(e.at, e.addedBy, opId, unread.since.recup)) && (
+          <div className="card is-new">
+            <strong className="card-title">Du nouveau dans ta Récupération</strong>
+            <ul className="audit">
+              {r.recentChanges.filter((e) => isNew(e.at, e.addedBy, opId, unread.since.recup)).map((e) => (
+                <li key={e.id}>{e.title} <NewBadge area="recup" at={e.at} by={e.addedBy} /><small>{e.addedBy.role === 'doc' ? 'Par le staff' : 'Automatique'} · {timeAgo(e.at)}</small></li>
+              ))}
+            </ul>
+          </div>
+        )}
         {active.length === 0 && (
           <div className="card">
             <strong className="card-title">Aucune Récupération en cours</strong>

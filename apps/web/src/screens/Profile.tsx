@@ -10,6 +10,8 @@ import { Sheet } from '../components/Sheet';
 import type { Api, AuditRow, ProfileView } from '../lib/api';
 import { setThemeColor, timeAgo } from '../lib/ui';
 import { DrinkSheet } from '../widgets/DrinkSheet';
+import { NewBadge, useUnread } from '../lib/unread';
+import { isNew } from '@gix/core';
 
 type GoalInput = Pick<Goal, 'type' | 'pace' | 'targetWeightKg'>;
 
@@ -17,6 +19,7 @@ type GoalInput = Pick<Goal, 'type' | 'pace' | 'targetWeightKg'>;
 export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: Api; opId: string; rev: number; onTab: (t: Tab) => void; onLogout: () => void; onChanged: () => void }) {
   const [view, setView] = useState<ProfileView | null>(null);
   const [tab, setTab] = useState<'mine' | 'staff'>('mine');
+  const [autoTab, setAutoTab] = useState(false);
   const [mine, setMine] = useState<AuditRow[]>([]);
   const [staff, setStaff] = useState<AuditRow[]>([]);
   const [access, setAccess] = useState<AccessLogEntry[]>([]);
@@ -27,6 +30,8 @@ export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: A
   const [msg, setMsg] = useState('');
   const [notifPerm, setNotifPerm] = useState<string>(() => (typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'));
   const [local, setLocal] = useState(0);
+  const unread = useUnread();
+  const freshStaff = staff.filter((a) => isNew(a.at, { role: a.actorRole, userId: a.actorId }, opId, unread.since.profile)).length;
   const refresh = () => {
     setLocal((x) => x + 1);
     onChanged();
@@ -47,6 +52,14 @@ export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: A
     const goal = editGoal ?? view.profile.goal;
     return computeTargets(personal, goal, [], toISODate(new Date()), { kcal: view.plan.breakdown.trainingKcal, source: view.plan.breakdown.trainingSource });
   }, [view, editAccount, editGoal]);
+
+  // S'il y a du nouveau côté staff, on ouvre directement cet onglet du journal
+  useEffect(() => {
+    if (!autoTab && freshStaff > 0) {
+      setTab('staff');
+      setAutoTab(true);
+    }
+  }, [autoTab, freshStaff]);
 
   if (!view || !preview) return <div className="screen sub" />;
   const p = view.profile;
@@ -149,7 +162,7 @@ export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: A
         <div className="card">
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>Mes actions</button>
-            <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Le staff et mes données</button>
+            <button role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'on' : ''} onClick={() => setTab('staff')}>Le staff et mes données {freshStaff > 0 && <span className="new-badge">{freshStaff}</span>}</button>
           </div>
           {tab === 'mine' ? (
             mine.length ? (
@@ -164,7 +177,7 @@ export function Profile({ api, opId, rev, onTab, onLogout, onChanged }: { api: A
           ) : (
             <ul className="audit">
               {staff.map((a) => (
-                <li key={a.id}>{a.summary}<small>{a.actorName} · {timeAgo(a.at)}</small></li>
+                <li key={a.id}>{a.summary} <NewBadge area="profile" at={a.at} by={{ role: a.actorRole, userId: a.actorId }} /><small>{a.actorName} · {timeAgo(a.at)}</small></li>
               ))}
               {access.slice(0, 20).map((l) => (
                 <li key={l.id}>{l.action}<small>Consultation · {timeAgo(l.at)}</small></li>

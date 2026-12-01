@@ -25,6 +25,7 @@ import { Source } from '../components/Source';
 import type { Api, History as H } from '../lib/api';
 import { fmtHm, fmtInt, fmtTime } from '../lib/ui';
 import { MOODS, PainSheet } from '../widgets/CheckIn';
+import { NewBadge } from '../lib/unread';
 
 interface Props {
   api: Api;
@@ -42,7 +43,13 @@ const dayLabel = (d: string) => {
   if (new Date(Date.now() - 86_400_000).toDateString() === dt.toDateString()) return 'hier';
   return dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 };
-const byWho = (e?: { by: { role: string } }) => (e ? <EditedBadge by={e.by.role === 'doc' ? 'doc' : 'operator'} /> : null);
+const byWho = (e?: { by: { role: string; userId?: string }; at?: string }) =>
+  e ? (
+    <>
+      <EditedBadge by={e.by.role === 'doc' ? 'doc' : 'operator'} />
+      <NewBadge area="home" at={e.at} by={e.by} />
+    </>
+  ) : null;
 
 function useHistory<K extends 'forme' | 'sommeil' | 'douleur' | 'nutrition'>(api: Api, opId: string, kind: K, rev: number) {
   const [h, setH] = useState<H<K> | null>(null);
@@ -315,7 +322,7 @@ export function HistoryDouleur({ api, opId, rev, onChanged }: Props) {
         <button className="hist-row" key={c.id} onClick={() => setEditing(c)}>
           <span>
             <span className="t">
-              {c.pains.length ? c.pains.map((p) => `${ZONE_LABELS[p.zone]} ${p.intensity}/5`).join(' · ') : 'Rien à signaler'} {byWho(c.edited)}
+              {c.pains.length ? c.pains.map((p) => `${ZONE_LABELS[p.zone]} ${p.intensity}/5`).join(' · ') : 'Rien à signaler'} {byWho(c.edited)} <NewBadge area="home" at={c.at} by={c.addedBy} />
             </span>
             <span className="s">
               {dayLabel(c.date)} · {fmtTime(c.at)} ·{' '}
@@ -381,7 +388,7 @@ export function HistoryNutrition({ api, opId, rev, onChanged, onAddMeal, onAddDr
             <button className="hist-row" key={m.id} onClick={() => setMeal({ m, label: m.label, items: m.items.map(mealItemView) })}>
               <span>
                 <span className="t">
-                  <Source origin={m.origin} /> {m.label} {byWho(m.edited)}
+                  <Source origin={m.origin} /> {m.label} {byWho(m.edited)} <NewBadge area="home" at={m.at} by={m.addedBy} />
                 </span>
                 <span className="s">
                   {fmtTime(m.at)} · {m.items.filter((i) => !i.removed).map((i) => i.name).join(', ')}

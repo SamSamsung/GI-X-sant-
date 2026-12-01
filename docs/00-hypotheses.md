@@ -15,6 +15,7 @@
 | Doc ↔ opérateur | Mêmes données et mêmes commandes : ce que le Doc ajoute ou corrige apparaît chez l'opérateur, et inversement, en direct. Chaque action est tracée : « Mes actions » pour chacun, « Le staff et mes données » côté opérateur, « Journal » par opérateur côté Doc. |
 | Objectifs personnels | « Mon compte » (sexe, âge, taille, poids, masse grasse, activité, séances, sommeil, alimentation) et « Mon objectif » (maintien, prise de masse, sèche, recomposition, endurance, reprise) déterminent les cibles : kcal, macros, sommeil, pas, séances, eau. Elles servent à noter Nutrition, Sommeil et Forme. Détail dans `docs/04-calculs.md`. |
 | Emojis | Échelle de ressenti « militaire » : 🪫 À plat · 😮‍💨 Entamé · 😐 RAS · 👊 Opérationnel · 💪 Au max. |
+| Nouveautés | Ce que le staff (ou l'app) ajoute ou modifie depuis la dernière visite est marqué « Nouveau » en rouge : historique, Récup, Agenda, journal du staff, entrées corrigées par le Doc. La barre du bas affiche le nombre de nouveautés par onglet, remis à zéro dès qu'on l'ouvre. La dernière visite est enregistrée côté serveur, donc elle suit l'opérateur d'un appareil à l'autre. |
 | Compétition | Supprimés : la coupe, l'onglet Équipe et le classement. La série de jours reste, sans comparaison avec les autres. |
 
 ## Hypothèses (modifiables)

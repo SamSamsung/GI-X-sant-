@@ -15,6 +15,7 @@ import {
   getAudit,
   getHistory,
   getDevicesView,
+  computeUnread,
   getNormalizationView,
   dispatchOrg,
   getProfileView,
@@ -47,6 +48,7 @@ export type DocRow = ReturnType<typeof docOverview>[number];
 export type ProfileView = ReturnType<typeof getProfileView>;
 export type Recovery = ReturnType<typeof getRecovery>;
 export type DevicesView = ReturnType<typeof getDevicesView>;
+export type Unread = ReturnType<typeof computeUnread>;
 export type NormalizationView = ReturnType<typeof getNormalizationView>;
 export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistory>, { kind: K }>;
 
@@ -61,6 +63,7 @@ export interface Api {
   profile(opId: string): Promise<ProfileView>;
   recovery(opId: string): Promise<Recovery>;
   devices(opId: string): Promise<DevicesView>;
+  unread(opId: string): Promise<Unread>;
   normalization(): Promise<NormalizationView>;
   orgCommand(cmd: OrgCommand): Promise<unknown>;
   /** Export complet (droit d'accès / portabilité). */
@@ -124,6 +127,7 @@ class HttpApi implements Api {
   profile(id: string) { return this.req<ProfileView>(`/operators/${id}/profile`); }
   recovery(id: string) { return this.req<Recovery>(`/operators/${id}/recovery`); }
   devices(id: string) { return this.req<DevicesView>(`/operators/${id}/devices`); }
+  unread(id: string) { return this.req<Unread>(`/operators/${id}/unread`); }
   normalization() { return this.req<NormalizationView>('/normalization'); }
   async orgCommand(command: OrgCommand) { return (await this.req<{ result: unknown }>('/normalization/commands', { method: 'POST', body: JSON.stringify({ command }) })).result; }
   exportData(id: string) { return this.req<unknown>(`/operators/${id}/export`); }
@@ -197,6 +201,7 @@ class LocalApi implements Api {
   async profile(id: string) { return structuredClone(getProfileView(this.store, id, new Date())); }
   async recovery(id: string) { return structuredClone(getRecovery(this.store, id, new Date())); }
   async devices(id: string) { return structuredClone(getDevicesView(this.store, id, new Date())); }
+  async unread(id: string) { return structuredClone(computeUnread(this.store, id)); }
   async normalization() { return structuredClone(getNormalizationView(this.store)); }
   async orgCommand(cmd: OrgCommand) {
     const r = dispatchOrg(this.store, this.actor, cmd, new Date());

@@ -17,6 +17,7 @@ import {
   getAudit,
   getHistory,
   getDevicesView,
+  computeUnread,
   getNormalizationView,
   dispatchOrg,
   getProfileView,
@@ -199,6 +200,10 @@ app.post<{ Body: { command: OrgCommand } }>('/api/normalization/commands', async
     if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
     throw e;
   }
+});
+app.get<OpParams>('/api/operators/:id/unread', async (req, reply) => {
+  if (!req.actor || req.actor.userId !== req.params.id) return reply.code(403).send({ error: 'Accès limité à tes propres nouveautés' });
+  return computeUnread(store, req.params.id);
 });
 app.get<OpParams>('/api/operators/:id/devices', async (req, reply) => {
   if (!guard(req, reply, req.params.id, 'dashboard:read', 'Consultation des appareils')) return;

@@ -8,6 +8,7 @@ import type {
   CalendarItem,
   CalibrationProfile,
   NormalizationConfig,
+  SeenArea,
   CheckIn,
   Consent,
   DailyMetrics,
@@ -51,15 +52,17 @@ export interface DataStore {
   alerts: Alert[];
   accessLog: AccessLogEntry[];
   audit: AuditEntry[];
+  /** Dernière consultation de chaque rubrique, par utilisateur (nouveautés). */
+  seen: Record<string, Partial<Record<SeenArea, string>>>;
 }
 
 /** À incrémenter à chaque changement de structure : les données locales d'une version antérieure sont alors régénérées. */
-export const STORE_VERSION = 3;
+export const STORE_VERSION = 4;
 
 /** Vérifie qu'un store chargé (navigateur, fichier) a bien la structure attendue. */
 export function isCompatibleStore(s: unknown): s is DataStore {
   const x = s as DataStore | null;
-  return !!x && x.version === STORE_VERSION && Array.isArray(x.profiles) && x.profiles.every((p) => p && typeof p === 'object' && 'personal' in p && 'goal' in p);
+  return !!x && x.version === STORE_VERSION && !!x.seen && Array.isArray(x.profiles) && x.profiles.every((p) => p && typeof p === 'object' && 'personal' in p && 'goal' in p);
 }
 
 export const emptyStore = (): DataStore => ({
@@ -87,6 +90,7 @@ export const emptyStore = (): DataStore => ({
   alerts: [],
   accessLog: [],
   audit: [],
+  seen: {},
 });
 
 const upsert = <T>(arr: T[], item: T, key: (x: T) => string) => {

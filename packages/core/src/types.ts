@@ -469,7 +469,12 @@ export interface CalendarItem {
   addedBy: Author | { role: 'system' };
   /** Synchronisé vers le calendrier du téléphone (flux ICS). */
   synced: boolean;
+  /** Date d'ajout (pour signaler les nouveautés). */
+  createdAt?: ISODateTime;
 }
+
+/** Rubriques suivies pour les nouveautés (« Nouveau » + compteurs de la barre du bas). */
+export type SeenArea = 'home' | 'recup' | 'agenda' | 'profile';
 
 // ───────────────────────── Alertes médecin & audit ─────────────────────────
 

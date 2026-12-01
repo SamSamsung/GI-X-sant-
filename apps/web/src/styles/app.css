@@ -380,3 +380,7 @@ details[open] summary::before { content: '▾ '; }
 .exo-anim { width: 56px; height: 56px; border-radius: 14px; background: var(--primary-soft); display: grid; place-items: center; color: var(--primary-deep); flex-shrink: 0; }
 .exo-anim svg { animation: breathe 2.4s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { transform: scale(0.9); } 50% { transform: scale(1.08); } }
+.new-badge { display: inline-block; background: #d2453b; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 6px; border-radius: 6px; vertical-align: middle; white-space: nowrap; }
+.is-new { box-shadow: inset 3px 0 0 #d2453b; background: #fdf1f0 !important; }
+.nav button { position: relative; }
+.nav-badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d2453b; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; box-shadow: 0 0 0 2px var(--surface); }

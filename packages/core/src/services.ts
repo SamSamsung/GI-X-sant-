@@ -27,6 +27,7 @@ import type {
   PersonalInfo,
   ProviderId,
   SourceCategory,
+  SeenArea,
   Factor,
   NormMetric,
   DrinkPreset,
@@ -92,7 +93,8 @@ export type Command =
   | { type: 'device.pair'; provider: ProviderId; model?: string }
   | { type: 'device.remove'; id: string }
   | { type: 'device.recalibrate'; id: string }
-  | { type: 'sources.set'; category: SourceCategory; source: 'auto' | string };
+  | { type: 'sources.set'; category: SourceCategory; source: 'auto' | string }
+  | { type: 'seen.mark'; area: SeenArea };
 
 const PERM: Record<Command['type'], Permission> = {
   'drink.add': 'hydration:write',
@@ -130,6 +132,7 @@ const PERM: Record<Command['type'], Permission> = {
   'device.remove': 'profile:write',
   'device.recalibrate': 'profile:write',
   'sources.set': 'profile:write',
+  'seen.mark': 'profile:write',
 };
 
 export class CommandError extends Error {
@@ -463,6 +466,12 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       return null;
     }
 
+    // ── Nouveautés vues (pas d'entrée au journal : ce n'est pas une modification de données) ──
+    case 'seen.mark': {
+      store.seen[operatorId] = { ...(store.seen[operatorId] ?? {}), [cmd.area]: now.toISOString() };
+      return store.seen[operatorId];
+    }
+
     // ── Appareils & sources ──
     case 'device.pair': {
       const d = pairDevice(store, operatorId, cmd.provider, author, now, cmd.model);
@@ -568,6 +577,7 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
         location: cmd.location,
         addedBy: author,
         synced: true,
+        createdAt: now.toISOString(),
       };
       store.calendar.push(item);
       if (cmd.kind !== 'training')
@@ -875,6 +885,11 @@ export function getRecovery(store: DataStore, operatorId: string, now = new Date
     plans,
     completionsToday: ctx.completions.filter((c) => c.date === today),
     completions14: ctx.completions.filter((c) => c.date >= addDays(today, -13)).sort((a, b) => b.at.localeCompare(a.at)),
+    /** Changements récents de la Récupération (blessure ajoutée, plan ajusté…), pour les nouveautés. */
+    recentChanges: store.events
+      .filter((e) => e.operatorId === operatorId && ['injury_added', 'injury_resolved', 'plan_updated'].includes(e.kind))
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .slice(0, 6),
   };
 }
 

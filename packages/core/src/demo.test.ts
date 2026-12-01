@@ -166,3 +166,12 @@ test('appairer un capteur et forcer une source', async () => {
   assert.equal(buildContext(store, DEMO_IDS.karim, now).resolution.days.get(buildContext(store, DEMO_IDS.karim, now).today)?.used.sleep, 'dev_karim_polar');
   assert.ok(getDevicesView(store, DEMO_IDS.karim, now).devices.length >= 3);
 });
+
+test('nouveautés : ce que le staff ajoute est compté, et le compteur s’efface une fois vu', async () => {
+  const { computeUnread } = await import('./index');
+  const before = computeUnread(store, DEMO_IDS.lucas).counts.home;
+  dispatch(store, { userId: DEMO_IDS.doc, role: 'doc' }, DEMO_IDS.lucas, { type: 'event.add', kind: 'instruction', title: 'Hydratation renforcée cette semaine' }, new Date(now.getTime() + 120_000));
+  assert.equal(computeUnread(store, DEMO_IDS.lucas).counts.home, before + 1);
+  dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.lucas, { type: 'seen.mark', area: 'home' }, new Date(now.getTime() + 180_000));
+  assert.equal(computeUnread(store, DEMO_IDS.lucas).counts.home, 0);
+});

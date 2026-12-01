@@ -446,7 +446,7 @@ export function buildDemoStore(now = new Date()): DataStore {
   s.events = s.events.filter((e) => new Date(e.at).getTime() <= now.getTime());
 
   // ── Calendrier ──
-  const cal = (operatorId: string, kind: CalendarItem['kind'], title: string, day: number, h: number, durMin: number, addedBy: CalendarItem['addedBy'], location?: string): CalendarItem => ({
+  const cal = (operatorId: string, kind: CalendarItem['kind'], title: string, day: number, h: number, durMin: number, addedBy: CalendarItem['addedBy'], location?: string, createdAt = ago(30)): CalendarItem => ({
     id: `cal_${hashString(operatorId + title + day)}`,
     operatorId,
     kind,
@@ -456,6 +456,7 @@ export function buildDemoStore(now = new Date()): DataStore {
     location,
     addedBy,
     synced: true,
+    createdAt,
   });
   for (const op of [DEMO_IDS.lucas, DEMO_IDS.karim, DEMO_IDS.thomas]) {
     for (let d = -6; d <= 20; d++) {
@@ -466,10 +467,10 @@ export function buildDemoStore(now = new Date()): DataStore {
     }
   }
   s.calendar.push(
-    cal(DEMO_IDS.lucas, 'staff', 'Séance staff · préparation test', 1, 14, 45, docAuthor, 'Salle performance'),
+    cal(DEMO_IDS.lucas, 'staff', 'Séance staff · préparation test', 1, 14, 45, docAuthor, 'Salle performance', ago(1, 10)),
     cal(DEMO_IDS.lucas, 'checkup', 'Check-up', 6, 9, 30, docAuthor, 'Espace santé'),
-    cal(DEMO_IDS.karim, 'checkup', 'Check-up genou', 2, 10, 30, docAuthor, 'Espace santé'),
-    cal(DEMO_IDS.karim, 'staff', 'Séance staff · kiné', 5, 15, 45, docAuthor, 'Salle performance'),
+    cal(DEMO_IDS.karim, 'checkup', 'Check-up genou', 2, 10, 30, docAuthor, 'Espace santé', ago(1, 9.3)),
+    cal(DEMO_IDS.karim, 'staff', 'Séance staff · kiné', 5, 15, 45, docAuthor, 'Salle performance', ago(1, 9.4)),
     cal(DEMO_IDS.thomas, 'checkup', 'Check-up', 1, 11, 30, docAuthor, 'Espace santé'),
   );
 
@@ -479,6 +480,13 @@ export function buildDemoStore(now = new Date()): DataStore {
     { id: 'log2', operatorId: DEMO_IDS.karim, actorId: DEMO_IDS.doc, actorRole: 'doc', action: 'Modification du Plan de retour', at: ago(7, 8) },
     { id: 'log3', operatorId: DEMO_IDS.lucas, actorId: DEMO_IDS.doc, actorRole: 'doc', action: 'Consultation du suivi', at: ago(2, 17.8) },
   );
+
+  // ── Dernières visites (démo des nouveautés : ce que le staff a ajouté depuis apparaît « Nouveau ») ──
+  s.seen = {
+    [DEMO_IDS.lucas]: { home: ago(3), recup: ago(3), agenda: ago(3), profile: ago(3) },
+    [DEMO_IDS.karim]: { home: ago(9), recup: ago(8), agenda: ago(3), profile: ago(3) },
+    [DEMO_IDS.thomas]: { home: ago(30), recup: ago(30), agenda: ago(30), profile: ago(30) },
+  };
 
   // ── Référentiel capteurs ──
   s.normalization = {
