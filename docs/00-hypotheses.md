@@ -13,6 +13,8 @@
 | Hydratation | Bouton **« + Boisson »** : choix entre des boissons enregistrées et personnalisables (« Ma gourde : 1 L », « Un verre : 250 mL », « Verre + électrolytes : 500 mL »). Le volume bu reste corrigeable dans l'historique. |
 | Données modifiables | Toutes les données, y compris celles de la montre et de l'IA, se corrigent dans l'historique des onglets Forme, Sommeil, Douleur et Nutrition : séances, pas, nuits, siestes, douleurs, repas, boissons. La valeur d'origine est conservée dans le journal, et un badge « Modifié » s'affiche. Les mesures physiologiques brutes (VFC, FC repos) ne sont pas modifiables : l'opérateur ne peut pas les connaître. |
 | Doc ↔ opérateur | Mêmes données et mêmes commandes : ce que le Doc ajoute ou corrige apparaît chez l'opérateur, et inversement, en direct. Chaque action est tracée : « Mes actions » pour chacun, « Le staff et mes données » côté opérateur, « Journal » par opérateur côté Doc. |
+| Objectifs personnels | « Mon compte » (sexe, âge, taille, poids, masse grasse, activité, séances, sommeil, alimentation) et « Mon objectif » (maintien, prise de masse, sèche, recomposition, endurance, reprise) déterminent les cibles : kcal, macros, sommeil, pas, séances, eau. Elles servent à noter Nutrition, Sommeil et Forme. Détail dans `docs/04-calculs.md`. |
+| Emojis | Échelle de ressenti « militaire » : 🪫 À plat · 😮‍💨 Entamé · 😐 RAS · 👊 Opérationnel · 💪 Au max. |
 | Compétition | Supprimés : la coupe, l'onglet Équipe et le classement. La série de jours reste, sans comparaison avec les autres. |
 
 ## Hypothèses (modifiables)
@@ -23,7 +25,7 @@
 5. **Données montre manquantes** : on reprend la dernière valeur reçue pendant 3 jours au plus, avec une fiabilité dégressive. Au-delà, la composante est considérée comme manquante.
 6. **Douleur** : seuls les check-ins des 7 derniers jours comptent, et une douleur ancienne pèse de moins en moins. Une blessure active saisie par le staff compte même sans check-in.
 7. **Objectifs nutrition du jour** : ils sont rapportés à l'heure (fenêtre 7 h-21 h), pour qu'un score Nutrition ne soit pas mauvais à 10 h du matin. Un trait noir sur les barres matérialise « l'objectif à cette heure-ci ».
-8. **Hydratation** : 33 mL/kg + sueur estimée (≈ 1 L pour 700 kcal d'effort, majorée par la chaleur) + supplément au-delà de 26 °C. Environ 80 % du besoin est à boire, le reste vient des aliments. Sans boisson notée, la composante est « inconnue », pas 0.
+8. **Hydratation** : 35 mL/kg + sueur estimée (≈ 1 L pour 700 kcal d'effort, majorée par la chaleur) + supplément au-delà de 26 °C. Environ 80 % du besoin est à boire, le reste vient des aliments. Sans boisson notée, la composante est « inconnue », pas 0.
 9. **Série de jours** : un jour compte s'il y a une synchro montre, un ressenti, un repas, une boisson ou un exercice. La journée en cours ne casse jamais la série.
 10. **Glycémie** : pas de capteur. La courbe est un « impact estimé » en 3 niveaux, sans aucune valeur en g/L. L'adaptateur capteur reste dans le code si un capteur est ajouté un jour.
 11. **Données fictives** : contexte de déploiement en zone chaude (21-33 °C), pour faire ressortir le besoin d'hydratation. Le prototype ne couvre que 30 jours d'historique, donc les séries plafonnent à 30.

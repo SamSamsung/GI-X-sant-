@@ -14,6 +14,8 @@ import {
   docOverview,
   getAudit,
   getHistory,
+  getProfileView,
+  getRecovery,
   getScoreDetail,
   mockNutrition,
   mockRecognize,
@@ -37,6 +39,8 @@ export type DemoUser = { id: string; role: Role; firstName: string; lastName: st
 export type ScoreDetail = ReturnType<typeof getScoreDetail>;
 export type AuditRow = ReturnType<typeof getAudit>[number];
 export type DocRow = ReturnType<typeof docOverview>[number];
+export type ProfileView = ReturnType<typeof getProfileView>;
+export type Recovery = ReturnType<typeof getRecovery>;
 export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistory>, { kind: K }>;
 
 export interface Api {
@@ -47,6 +51,10 @@ export interface Api {
   dashboard(opId: string): Promise<DashboardDTO>;
   score(opId: string, key: ScoreKey): Promise<ScoreDetail>;
   history<K extends HistoryKind>(opId: string, kind: K): Promise<History<K>>;
+  profile(opId: string): Promise<ProfileView>;
+  recovery(opId: string): Promise<Recovery>;
+  /** Export complet (droit d'accès / portabilité). */
+  exportData(opId: string): Promise<unknown>;
   command(opId: string, cmd: Command): Promise<unknown>;
   myAudit(): Promise<AuditRow[]>;
   operatorAudit(opId: string): Promise<AuditRow[]>;
@@ -103,6 +111,9 @@ class HttpApi implements Api {
   dashboard(id: string) { return this.req<DashboardDTO>(`/operators/${id}/dashboard`); }
   score(id: string, key: ScoreKey) { return this.req<ScoreDetail>(`/operators/${id}/scores/${key}`); }
   history<K extends HistoryKind>(id: string, kind: K) { return this.req<History<K>>(`/operators/${id}/history/${kind}`); }
+  profile(id: string) { return this.req<ProfileView>(`/operators/${id}/profile`); }
+  recovery(id: string) { return this.req<Recovery>(`/operators/${id}/recovery`); }
+  exportData(id: string) { return this.req<unknown>(`/operators/${id}/export`); }
   async command(id: string, command: Command) { return (await this.req<{ result: unknown }>(`/operators/${id}/commands`, { method: 'POST', body: JSON.stringify({ command }) })).result; }
   myAudit() { return this.req<AuditRow[]>('/me/audit'); }
   operatorAudit(id: string) { return this.req<AuditRow[]>(`/operators/${id}/audit`); }
@@ -169,6 +180,17 @@ class LocalApi implements Api {
   async dashboard(id: string) { return buildDashboard(this.store, id, new Date()); }
   async score(id: string, key: ScoreKey) { return getScoreDetail(this.store, id, key, new Date()); }
   async history<K extends HistoryKind>(id: string, kind: K) { return structuredClone(getHistory(this.store, id, kind, new Date())) as History<K>; }
+  async profile(id: string) { return structuredClone(getProfileView(this.store, id, new Date())); }
+  async recovery(id: string) { return structuredClone(getRecovery(this.store, id, new Date())); }
+  async exportData(id: string) {
+    const s = this.store;
+    const mine = <T extends { operatorId: string }>(xs: T[]) => xs.filter((x) => x.operatorId === id);
+    return {
+      exportedAt: new Date().toISOString(),
+      profile: s.profiles.find((p) => p.userId === id),
+      ...Object.fromEntries((['consents', 'devices', 'sleeps', 'dailies', 'activities', 'meals', 'hydration', 'checkins', 'injuries', 'plans', 'completions', 'events', 'calendar', 'accessLog', 'audit'] as const).map((k) => [k, mine(s[k] as Array<{ operatorId: string }>)])),
+    };
+  }
   async command(id: string, cmd: Command) {
     const result = dispatch(this.store, this.actor, id, cmd, new Date());
     this.save();

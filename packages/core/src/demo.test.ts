@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDemoStore, buildDashboard, CommandError, computeAlerts, dispatch, docOverview, getAudit, getHistory, mockNutrition, mockRecognize, DEMO_IDS, SCORE_KEYS } from './index';
+import { computeTargets, computeReminders, getRecovery, buildDemoStore, buildDashboard, CommandError, computeAlerts, dispatch, docOverview, getAudit, getHistory, mockNutrition, mockRecognize, DEMO_IDS, SCORE_KEYS } from './index';
 
 const now = new Date();
 now.setHours(13, 10, 0, 0);
@@ -83,4 +83,53 @@ test('espace Doc : GHOST en tête avec une alerte « à traiter »', () => {
   const rows = docOverview(store, DEMO_IDS.doc, now);
   assert.equal(rows[0].operator.id, DEMO_IDS.thomas);
   assert.equal(computeAlerts(store, DEMO_IDS.thomas, now)[0].level, 'act');
+});
+
+test('objectifs : la prise de masse donne plus de kcal, la sèche plus de protéines et moins de kcal', () => {
+  const personal = { sex: 'M' as const, birthDate: '1995-06-01', heightCm: 180, weightKg: 80, activityLevel: 'active' as const, sessionsPerWeek: 4, diet: 'omnivore' as const };
+  const t = (type: 'maintien' | 'prise_de_masse' | 'seche') => computeTargets(personal, { type, pace: 'standard', since: '2026-01-01' }, [], '2026-12-01');
+  const m = t('maintien'), pm = t('prise_de_masse'), s = t('seche');
+  // Mifflin-St Jeor : 10×80 + 6,25×180 − 5×31 + 5 = 1775 kcal
+  assert.equal(m.breakdown.bmr, 1775);
+  assert.ok(pm.targets.kcal > m.targets.kcal && s.targets.kcal < m.targets.kcal);
+  assert.ok(s.targets.proteinG > m.targets.proteinG);
+  assert.equal(m.targets.proteinG, 130); // 1,6 g/kg × 80 arrondi à 5 g
+  assert.ok(m.targets.carbsG * 4 + m.targets.proteinG * 4 + m.targets.fatG * 9 - m.targets.kcal < 15);
+});
+
+test('changer d’objectif recalcule les cibles du tableau de bord', () => {
+  const op = { userId: DEMO_IDS.thomas, role: 'operator' as const };
+  const before = buildDashboard(store, DEMO_IDS.thomas, now).intake.targets.kcal;
+  dispatch(store, op, DEMO_IDS.thomas, { type: 'profile.update', goal: { type: 'prise_de_masse' } }, now);
+  const after = buildDashboard(store, DEMO_IDS.thomas, now).intake.targets.kcal;
+  assert.ok(after > before);
+  dispatch(store, op, DEMO_IDS.thomas, { type: 'profile.update', goal: { type: 'seche' } }, now);
+});
+
+test('inscription de Hugo : montre en calibration, consentement, profil', () => {
+  const op = { userId: DEMO_IDS.hugo, role: 'operator' as const };
+  dispatch(store, op, DEMO_IDS.hugo, { type: 'onboarding.complete', personal: { sex: 'F', birthDate: '2000-03-02', heightCm: 168, weightKg: 62, activityLevel: 'active', sessionsPerWeek: 4, diet: 'omnivore' }, goal: { type: 'recomposition', pace: 'standard' }, provider: 'garmin', layout: [], consent: ['sleep', 'activity'] }, now);
+  const d = buildDashboard(store, DEMO_IDS.hugo, now);
+  assert.equal(d.calibration?.inProgress, true);
+  assert.equal(d.calibration?.day, 1);
+  assert.ok(docOverview(store, DEMO_IDS.doc, now).some((r) => r.operator.id === DEMO_IDS.hugo));
+});
+
+test('Récupération : valider un exercice, le Doc décale une phase', () => {
+  const r = getRecovery(store, DEMO_IDS.karim, now);
+  const plan = r.plans[0];
+  const current = plan.phases.find((p) => p.status === 'current')!;
+  dispatch(store, { userId: DEMO_IDS.karim, role: 'operator' }, DEMO_IDS.karim, { type: 'exercise.complete', exerciseId: current.exerciseIds[0], painAfter: 2 }, now);
+  assert.equal(getRecovery(store, DEMO_IDS.karim, now).completionsToday.length, 1);
+  assert.throws(() => dispatch(store, { userId: DEMO_IDS.karim, role: 'operator' }, DEMO_IDS.karim, { type: 'plan.shiftPhase', planId: plan.id, phaseId: current.id, days: 3 }, now), CommandError);
+  const before = current.targetDate;
+  dispatch(store, { userId: DEMO_IDS.doc, role: 'doc' }, DEMO_IDS.karim, { type: 'plan.shiftPhase', planId: plan.id, phaseId: current.id, days: 3 }, now);
+  const after = getRecovery(store, DEMO_IDS.karim, now).plans[0].phases.find((p) => p.id === current.id)!.targetDate;
+  assert.notEqual(after, before);
+});
+
+test('rappels : jamais plus que le maximum réglé', () => {
+  for (const id of [DEMO_IDS.lucas, DEMO_IDS.karim, DEMO_IDS.thomas]) assert.ok(computeReminders(store, id, now).length <= 3);
+  dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.lucas, { type: 'notifications.update', enabled: true, maxPerDay: 1 }, now);
+  assert.ok(computeReminders(store, DEMO_IDS.lucas, now).length <= 1);
 });

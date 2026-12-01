@@ -15,3 +15,5 @@ export * from './access';
 export * from './ics';
 export * from './alerts';
 export * from './meal-ai';
+export * from './goals';
+export * from './reminders';

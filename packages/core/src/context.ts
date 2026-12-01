@@ -13,6 +13,8 @@ import type {
   ReturnPlan,
   SleepSession,
 } from './types';
+import { computeTargets, type TargetsPlan } from './goals';
+import type { ReturnPhase, Targets } from './types';
 import { toISODate } from './util';
 
 /** Vue indexée des données d'un opérateur, construite une fois par requête. */
@@ -35,7 +37,13 @@ export interface OpContext {
   plans: ReturnPlan[];
   lastWatchSync: string | null;
   hasCgm: boolean;
+  /** Cibles du jour calculées depuis le profil, l'objectif et l'entraînement réel. */
+  targets: Targets;
+  plan: TargetsPlan;
 }
+
+/** Statut d'une phase du Plan de retour, recalculé chaque jour (les dates peuvent être modifiées par le Doc). */
+export const phaseStatus = (p: ReturnPhase, today: string): ReturnPhase['status'] => (p.targetDate <= today ? 'done' : p.startDate <= today ? 'current' : 'upcoming');
 
 const group = <T>(xs: T[], key: (x: T) => string) => {
   const m = new Map<string, T[]>();
@@ -55,6 +63,10 @@ export function buildContext(store: DataStore, operatorId: string, now = new Dat
   const sleeps = mine(store.sleeps);
   const devices = mine(store.devices);
   const watchSyncs = devices.filter((d) => d.kind === 'watch' && d.lastSyncAt).map((d) => d.lastSyncAt!);
+  const today = toISODate(now);
+  const plans = mine(store.plans);
+  for (const pl of plans) for (const ph of pl.phases) ph.status = phaseStatus(ph, today);
+  const plan = computeTargets(profile.personal, profile.goal, mine(store.activities), today);
   return {
     store,
     operatorId,
@@ -74,7 +86,9 @@ export function buildContext(store: DataStore, operatorId: string, now = new Dat
     checkins: mine(store.checkins).sort((a, b) => b.at.localeCompare(a.at)),
     completions: mine(store.completions),
     injuries: mine(store.injuries),
-    plans: mine(store.plans),
+    plans,
+    targets: plan.targets,
+    plan,
     lastWatchSync: watchSyncs.sort().at(-1) ?? null,
     hasCgm: devices.some((d) => d.kind === 'cgm' && d.active),
   };

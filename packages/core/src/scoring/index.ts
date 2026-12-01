@@ -6,6 +6,7 @@ import { calibrationStatus } from '../calibration';
 import type { OpContext } from '../context';
 import { estimateHydration } from '../hydration';
 import { mealTotals } from '../nutrition';
+import { KCAL_WINDOW } from '../goals';
 import type { ISODate, ScoreKey, ScoreResult } from '../types';
 import { addDays, clamp, daysBetween, hoursSince, mean, round, sd } from '../util';
 import { aggregate, freshnessFactor, type Component } from './common';
@@ -25,7 +26,7 @@ export const SCORE_META: Record<ScoreKey, { label: string; short: string; explai
     label: 'Forme',
     short: 'FOR',
     explain:
-      "Ta capacité à encaisser de l'intensité aujourd'hui. On compare ta variabilité cardiaque (VFC) et ta fréquence au repos de la nuit à ta propre ligne de base, on regarde ton énergie au réveil et l'équilibre entre ta charge des 7 derniers jours et celle des 4 dernières semaines.",
+      "Ta capacité à encaisser de l'intensité aujourd'hui. On compare ta variabilité cardiaque (VFC) et ta fréquence au repos de la nuit à ta propre ligne de base, on regarde ton énergie au réveil, l'équilibre entre ta charge des 7 derniers jours et celle des 4 dernières semaines, tes pas d'hier et tes séances par rapport à ton objectif.",
   },
   sommeil: {
     label: 'Sommeil',
@@ -43,7 +44,7 @@ export const SCORE_META: Record<ScoreKey, { label: string; short: string; explai
     label: 'Nutrition',
     short: 'NUT',
     explain:
-      "Ton alimentation : protéines et énergie par rapport à tes objectifs, équilibre glucides/lipides, et hydratation par rapport à ton besoin estimé (activité, chaleur). Aujourd'hui, l'objectif est ramené à l'heure qu'il est.",
+      "Ton alimentation : protéines et énergie par rapport aux objectifs calculés pour ton profil et ton objectif (prise de masse, sèche…), équilibre glucides/lipides, et hydratation par rapport à ton besoin estimé (activité, chaleur). Aujourd'hui, l'objectif est ramené à l'heure qu'il est.",
   },
 };
 
@@ -104,7 +105,7 @@ export function scoreSommeil(ctx: OpContext, date: ISODate): ScoreResult {
   const found = recent(ctx.sleeps, date);
   const s = found?.v;
   const nap = found?.age === 0 ? ctx.naps.get(date) : undefined;
-  const need = ctx.profile.targets.sleepMin;
+  const need = ctx.targets.sleepMin;
   let duration: number | null = null;
   let phases: number | null = null;
   let efficiency: number | null = null;
@@ -138,7 +139,7 @@ export function scoreSommeil(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'phases', label: 'Profond & paradoxal', weight: 25, value: phases, origin: 'auto', hint: s?.stagesUnknown ? 'Phases inconnues (saisie manuelle)' : s ? `Profond ${s.totals.deep} min · paradoxal ${s.totals.rem} min` : '—' },
     { id: 'efficiency', label: 'Continuité', weight: 15, value: efficiency, origin: 'auto', hint: s ? `${s.totals.awake} min éveillé pendant la nuit` : '—' },
     { id: 'regularity', label: 'Régularité', weight: 15, value: regularity, origin: 'auto', hint: bedtimes.length >= 3 ? `Coucher à ±${Math.round(sd(bedtimes))} min sur 7 nuits` : 'Pas assez de nuits' },
-    { id: 'feeling', label: 'Ressenti au réveil', weight: 10, value: feeling, origin: 'manual', hint: s?.wakeFeeling ? 'Donné au check-in' : 'Facultatif, ajoute-le au check-in' },
+    { id: 'feeling', label: 'Ressenti au réveil', weight: 10, value: feeling, origin: 'manual', hint: s?.wakeFeeling ? 'Noté dans l’historique Sommeil' : 'Facultatif : note-le dans l’historique Sommeil' },
   ];
   return aggregate('sommeil', components, { ...watchFreshness(ctx, date, found?.age ?? 0), provisional: watchProvisional(ctx, date) });
 }
@@ -183,14 +184,19 @@ export function scoreForme(ctx: OpContext, date: ISODate): ScoreResult {
   let loadS: number | null = null;
   if (a) loadS = a.ratio < 0.8 ? 100 - (0.8 - a.ratio) * 120 : a.ratio > 1.3 ? 100 - (a.ratio - 1.3) * 200 : 100;
   const steps = yesterday?.steps;
-  const stepsS = steps !== undefined ? (100 * steps) / ctx.profile.targets.steps : null;
+  // Régularité : séances des 7 derniers jours vs objectif hebdomadaire (au-delà de l'objectif : pas de bonus)
+  let sessions7 = 0;
+  for (let i = 1; i <= 7; i++) sessions7 += (ctx.activities.get(addDays(date, -i)) ?? []).filter((a) => a.durationMin >= 20).length;
+  const regS = ctx.targets.sessionsPerWeek > 0 ? Math.min(100, (100 * sessions7) / ctx.targets.sessionsPerWeek) : null;
+  const stepsS = steps !== undefined ? (100 * steps) / ctx.targets.steps : null;
 
   const components: Component[] = [
     { id: 'hrv', label: 'VFC vs ta base', weight: 30, value: hrvS, origin: 'auto', hint: hrv !== undefined && hrvBase ? `${Math.round(hrv)} ms (base ${Math.round(hrvBase)} ms)` : 'VFC de la nuit non reçue' },
-    { id: 'rhr', label: 'FC au repos', weight: 20, value: rhrS, origin: 'auto', hint: rhr !== undefined && rhrBase ? `${Math.round(rhr)} bpm (base ${Math.round(rhrBase)} bpm)` : '—' },
+    { id: 'rhr', label: 'FC au repos', weight: 15, value: rhrS, origin: 'auto', hint: rhr !== undefined && rhrBase ? `${Math.round(rhr)} bpm (base ${Math.round(rhrBase)} bpm)` : '—' },
     { id: 'energy', label: 'Énergie au réveil', weight: 15, value: energy, origin: 'auto', hint: energy !== null ? `Body Battery / recharge : ${Math.round(energy)}` : '—' },
-    { id: 'load', label: 'Équilibre de charge', weight: 25, value: loadS, origin: 'auto', hint: a ? `Charge 7 j / 28 j = ${String(a.ratio).replace('.', ',')} (zone idéale 0,8 – 1,3)` : 'Historique insuffisant' },
-    { id: 'steps', label: 'Activité d\'hier', weight: 10, value: stepsS, origin: 'auto', hint: steps !== undefined ? `${steps.toLocaleString('fr-FR')} pas` : '—' },
+    { id: 'load', label: 'Équilibre de charge', weight: 20, value: loadS, origin: 'auto', hint: a ? `Charge 7 j / 28 j = ${String(a.ratio).replace('.', ',')} (zone idéale 0,8 – 1,3)` : 'Historique insuffisant' },
+    { id: 'steps', label: 'Activité d\'hier', weight: 10, value: stepsS, origin: 'auto', hint: steps !== undefined ? `${steps.toLocaleString('fr-FR')} pas sur ${ctx.targets.steps.toLocaleString('fr-FR')}` : '—' },
+    { id: 'regularity', label: 'Séances vs objectif', weight: 10, value: regS, origin: 'auto', hint: `${sessions7} séance${sessions7 > 1 ? 's' : ''} sur 7 jours, objectif ${ctx.targets.sessionsPerWeek}` },
   ];
   return aggregate('forme', components, { ...watchFreshness(ctx, date, dataAge), provisional: watchProvisional(ctx, date) });
 }
@@ -259,7 +265,7 @@ export function scoreDouleur(ctx: OpContext, date: ISODate): ScoreResult {
 
 export function scoreNutrition(ctx: OpContext, date: ISODate): ScoreResult {
   const meals = ctx.meals.get(date) ?? [];
-  const t = ctx.profile.targets;
+  const t = ctx.targets;
   const frac = dayFraction(ctx, date);
   const tot = mealTotals(meals);
   const hyd = estimateHydration(ctx, date);
@@ -269,8 +275,10 @@ export function scoreNutrition(ctx: OpContext, date: ISODate): ScoreResult {
   let kcalS: number | null = null;
   let macroS: number | null = null;
   if (hasMeals) {
+    // Fenêtre idéale selon l'objectif (ex. sèche 88-103 %, prise de masse 95-115 %)
+    const [lo, hi] = KCAL_WINDOW[ctx.profile.goal.type];
     const r = tot.kcal / (t.kcal * frac);
-    kcalS = r < 0.9 ? 100 - (0.9 - r) * 150 : r > 1.1 ? 100 - (r - 1.1) * 200 : 100;
+    kcalS = r < lo ? 100 - (lo - r) * 150 : r > hi ? 100 - (r - hi) * 200 : 100;
     const carbPct = (tot.carbsG * 4) / Math.max(1, tot.kcal);
     const fatPct = (tot.fatG * 9) / Math.max(1, tot.kcal);
     const tCarb = (t.carbsG * 4) / t.kcal;
@@ -316,7 +324,7 @@ export function scoreSante(ctx: OpContext, date: ISODate, parts?: Partial<Record
 
   const components: Component[] = [
     { id: 'stress', label: 'Stress', weight: 25, value: stressRaw !== undefined ? 100 - stressRaw : null, origin: 'auto', hint: stressRaw !== undefined ? `Stress moyen ${Math.round(stressRaw)}/100` : 'Non mesuré par cet appareil' },
-    { id: 'mood', label: 'Humeur', weight: 15, value: mood ? (mood - 1) * 25 : null, origin: 'manual', hint: mood ? 'Donnée au check-in' : 'Facultatif : check-in du matin' },
+    { id: 'mood', label: 'Humeur', weight: 15, value: mood ? (mood - 1) * 25 : null, origin: 'manual', hint: mood ? 'Ressenti noté après séance' : 'Facultatif : ressenti après séance' },
     { id: 'sommeil', label: 'Sommeil', weight: 20, value: sommeil.value, origin: 'auto', hint: 'Score Sommeil' },
     { id: 'douleur', label: 'Douleur', weight: 15, value: douleur.value, origin: 'manual', hint: 'Score Douleur' },
     { id: 'nutrition', label: 'Nutrition', weight: 10, value: nutrition.value, origin: 'estimated', hint: 'Score Nutrition' },

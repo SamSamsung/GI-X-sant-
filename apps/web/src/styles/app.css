@@ -124,7 +124,7 @@ button:focus-visible, [role='button']:focus-visible, a:focus-visible { outline: 
 /* Check-in */
 .moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 .mood {
-  height: 56px; border-radius: 16px; background: var(--surface-2); font-size: 28px; display: grid; place-items: center;
+  height: 64px; border-radius: 16px; background: var(--surface-2); font-size: 26px; display: grid; place-items: center; align-content: center; gap: 2px;
   transition: transform 0.15s ease, background 0.15s ease;
 }
 .mood:active { transform: scale(0.92); }
@@ -145,7 +145,7 @@ button:focus-visible, [role='button']:focus-visible, a:focus-visible { outline: 
 .bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); overflow: visible; }
 .bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--primary); transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .bar > .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); border-radius: 1px; opacity: 0.6; }
-.btn {
+.btn { white-space: nowrap;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; border-radius: 16px;
   font-weight: 600; font-size: 15px; transition: transform 0.12s ease;
 }
@@ -357,3 +357,26 @@ textarea.input { height: auto; min-height: 84px; padding: 10px 12px; resize: ver
 .doc-grid .card { margin-bottom: 0; }
 @media (max-width: 860px) { .doc-grid { grid-template-columns: minmax(0, 1fr); } .doc-table .hide-sm { display: none; } }
 .scroll-x { overflow-x: auto; }
+
+.mood small { font-size: 10px; font-weight: 600; color: var(--ink-2); line-height: 1; }
+.hist-row.sel { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+details summary { list-style: none; }
+details summary::before { content: '▸ '; color: var(--primary); }
+details[open] summary::before { content: '▾ '; }
+.reminder { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); margin-bottom: 6px; text-align: left; width: 100%; }
+.reminder .ic { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary-deep); }
+.reminder .t { font-weight: 600; font-size: 14px; }
+.reminder .s { font-size: 12px; color: var(--ink-3); }
+.steps-dots { display: flex; gap: 6px; justify-content: center; margin: 4px 0 16px; }
+.steps-dots i { width: 28px; height: 4px; border-radius: 2px; background: var(--track); }
+.steps-dots i.on { background: var(--primary); }
+.phase { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding-bottom: 14px; position: relative; }
+.phase::before { content: ''; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--track); }
+.phase:last-child::before { display: none; }
+.phase .dot { width: 22px; height: 22px; border-radius: 50%; background: var(--track); display: grid; place-items: center; color: #fff; z-index: 1; }
+.phase.done .dot { background: var(--primary); }
+.phase.current .dot { background: #fff; box-shadow: inset 0 0 0 6px var(--primary); }
+.exo { padding: 12px; border-radius: 16px; background: var(--surface-2); margin-bottom: 8px; }
+.exo-anim { width: 56px; height: 56px; border-radius: 14px; background: var(--primary-soft); display: grid; place-items: center; color: var(--primary-deep); flex-shrink: 0; }
+.exo-anim svg { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(0.9); } 50% { transform: scale(1.08); } }

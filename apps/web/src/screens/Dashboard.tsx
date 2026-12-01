@@ -1,4 +1,4 @@
-import { Award, Camera, Flame, GlassWater, Moon, RefreshCw, SlidersHorizontal, Sparkles, Watch } from 'lucide-react';
+import { Award, Bell, Camera, Flame, GlassWater, Moon, RefreshCw, SlidersHorizontal, Sparkles, Watch } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { DashboardDTO, DrinkPreset, ScoreKey, WidgetId, WidgetPref } from '@gix/core';
 import { fmtVolume } from '../components/DrinkIcon';
@@ -41,6 +41,30 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
     setThemeColor('#F5F7F5');
     load();
   }, [load, rev]);
+  // Notifications du téléphone (si autorisées) : chaque rappel n'est montré qu'une fois
+  useEffect(() => {
+    if (!d?.reminders.length || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    let seen: string[] = [];
+    try {
+      seen = JSON.parse(localStorage.getItem('gix-reminders-seen') ?? '[]');
+    } catch {
+      seen = [];
+    }
+    for (const r of d.reminders.filter((x) => !seen.includes(x.id))) {
+      try {
+        new Notification(r.title, { body: r.body, icon: 'icon.svg', tag: r.id });
+      } catch {
+        /* certaines plateformes exigent un service worker : le rappel reste visible dans l'app */
+      }
+      seen.push(r.id);
+    }
+    try {
+      localStorage.setItem('gix-reminders-seen', JSON.stringify(seen.slice(-50)));
+    } catch {
+      /* stockage indisponible */
+    }
+  }, [d?.reminders]);
+
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
@@ -113,11 +137,12 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
           </div>
         </header>
         <h1 className="greet">Bonjour {d.operator.firstName}</h1>
+        <p className="w-sub" style={{ margin: '-6px 0 10px' }}>Objectif : {d.goal.label}</p>
 
         <div className="statusline">
           <span className="pill">
             <Watch size={13} aria-hidden />
-            {d.sync.lastWatchSync ? `Sync ${timeAgo(d.sync.lastWatchSync)}` : 'Aucune montre'}
+            {d.sync.lastWatchSync ? `Sync ${timeAgo(d.sync.lastWatchSync)}` : d.sync.devices.some((x) => x.kind === 'watch') ? 'En attente de la première synchro' : 'Aucune montre'}
           </span>
           {d.streak.days === 0 && (
             <span className="pill">
@@ -125,6 +150,34 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             </span>
           )}
         </div>
+
+        {d.reminders.length > 0 && (
+          <section className="widget" aria-label="Rappels">
+            <div className="w-head">
+              <span className="w-title"><Bell size={16} aria-hidden /> Rappels</span>
+              <span className="w-sub">{d.reminders.length} aujourd'hui</span>
+            </div>
+            {d.reminders.map((r) => (
+              <button
+                key={r.id}
+                className="reminder"
+                onClick={() => {
+                  if (r.action === 'drink') setDrinkOpen(true);
+                  else if (r.action === 'meal') onPhoto();
+                  else if (r.action === 'recup') onTab('recup');
+                  else if (r.action === 'agenda') onTab('agenda');
+                  else if (r.action === 'checkin') document.querySelector('[aria-label="Ressenti après la séance"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+              >
+                <span className="ic"><Bell size={15} aria-hidden /></span>
+                <span>
+                  <span className="t" style={{ display: 'block' }}>{r.title}</span>
+                  <span className="s">{r.body}</span>
+                </span>
+              </button>
+            ))}
+          </section>
+        )}
 
         {d.sync.stale && (
           <div className="note" role="status">

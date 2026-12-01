@@ -27,7 +27,7 @@ export function estimateHydration(ctx: OpContext, date: ISODate): HydrationEstim
   const { profile } = ctx;
   const daily = ctx.dailies.get(date);
   const acts = ctx.activities.get(date) ?? [];
-  const base = 33 * profile.weightKg;
+  const base = 35 * profile.personal.weightKg;
   // ~1 L de sueur pour ~700 kcal d'effort, majoré par la chaleur.
   const temp = daily?.ambientTempC;
   const heat = temp !== undefined && temp > 24 ? 1 + (temp - 24) * 0.04 : 1;

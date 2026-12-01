@@ -7,7 +7,9 @@ import { Dashboard } from './screens/Dashboard';
 import { DocSpace } from './screens/Doc';
 import { Login } from './screens/Login';
 import { MealFlow } from './screens/MealFlow';
-import { Placeholder } from './screens/Placeholder';
+import { Agenda } from './screens/Agenda';
+import { Onboarding } from './screens/Onboarding';
+import { Recup } from './screens/Recup';
 import { Profile } from './screens/Profile';
 import { ScoreDetail } from './screens/ScoreDetail';
 import type { DrinkPreset } from '@gix/core';
@@ -21,6 +23,7 @@ export function App() {
   const [drinks, setDrinks] = useState<DrinkPreset[] | null>(null);
   /** Révision locale : incrémentée à chaque changement (ici ou ailleurs) pour recharger les écrans. */
   const [rev, setRev] = useState(0);
+  const [needsOnboarding, setNeedsOnboarding] = useState<boolean | null>(null);
   const bump = () => setRev((r) => r + 1);
 
   useEffect(() => {
@@ -31,6 +34,11 @@ export function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab, score, user]);
+  // Opérateur jamais inscrit (ou données supprimées) → parcours d'inscription
+  useEffect(() => {
+    if (!api || !user || user.role !== 'operator') return setNeedsOnboarding(false);
+    api.profile(user.id).then((v) => setNeedsOnboarding(!v.profile.onboardedAt));
+  }, [api, user, rev]);
 
   if (!api) return <div className="screen" aria-busy="true" />;
   if (!user) {
@@ -41,6 +49,7 @@ export function App() {
           await api.login(u);
           setTab('home');
           setScore(null);
+          setNeedsOnboarding(null);
           setUser(u);
         }}
       />
@@ -48,6 +57,8 @@ export function App() {
   }
   const logout = () => setUser(null);
   if (user.role === 'doc') return <DocSpace api={api} me={user} rev={rev} onLogout={logout} />;
+  if (needsOnboarding === null) return <div className="screen" aria-busy="true" />;
+  if (needsOnboarding) return <Onboarding api={api} user={user} onDone={() => { setTab('home'); bump(); }} />;
 
   const openDrinks = async () => setDrinks((await api.dashboard(user.id)).drinks);
   const overlays = (
@@ -78,8 +89,9 @@ export function App() {
         {overlays}
       </>
     );
-  if (tab === 'profile') return <Profile api={api} opId={user.id} rev={rev} onTab={setTab} onLogout={logout} />;
-  if (tab !== 'home') return <Placeholder tab={tab} onTab={setTab} />;
+  if (tab === 'profile') return <Profile api={api} opId={user.id} rev={rev} onTab={setTab} onLogout={logout} onChanged={bump} />;
+  if (tab === 'recup') return <Recup api={api} opId={user.id} rev={rev} onTab={setTab} onChanged={bump} />;
+  if (tab === 'agenda') return <Agenda api={api} opId={user.id} rev={rev} onTab={setTab} onChanged={bump} />;
   return (
     <>
       <Dashboard api={api} opId={user.id} rev={rev} onOpenScore={setScore} onSwitchProfile={logout} onPhoto={() => setMeal(true)} onTab={setTab} />

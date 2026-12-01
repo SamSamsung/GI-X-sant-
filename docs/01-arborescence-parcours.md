@@ -24,25 +24,24 @@ Navigation principale (barre du bas, zone du pouce)
 │   │   │                                                         ├── 30 jours
 │   │   │                                                         ├── Facteurs qui font monter / baisser
 │   │   │                                                         └── Explication en langage simple
-│   │   ├── Check-in du matin (facultatif) : 5 emojis ─► « Une douleur ? » silhouette + intensité 1-5
-│   │   ├── Glycémie : courbe capteur g/L + zone cible, ou « impact estimé » en niveaux + badge Estimation
+│   │   ├── Ressenti après chaque séance : 🪫 😮‍💨 😐 👊 💪 ─► « Une douleur ? » silhouette + intensité 1-5
+│   │   ├── Glycémie : « impact estimé » à partir des repas, en niveaux + badge Estimation
 │   │   ├── Sommeil : hypnogramme, durée, score
 │   │   ├── Protéines : % de l'objectif, gros chiffre cerclé
 │   │   ├── Apports du jour : protéines, glucides, lipides, kcal, hydratation (besoin estimé)
 │   │   ├── Historique : événements + « Doc / Toi / Auto »
-│   │   ├── Calendrier : semaine / mois, abonnement ICS téléphone
-│   │   └── Mon équipe : défi + classement pas / séries / régularité (sport uniquement)
-│   ├── Dock pouce : [ +1 gourde ] [ Photo repas ] ─► Photo repas IA (livrable 3)
+│   │   └── Calendrier : semaine / mois, export ICS téléphone
+│   ├── Rappels du jour (3 max) · Dock pouce : [ + Boisson ] [ Photo repas ] ─► Photo repas IA en 2 étapes
 │   └── Feuilles : Personnaliser les modules · Série & badges
-├── RÉCUP (livrable 3)
+├── RÉCUP
 │   ├── Ma Récupération : blessures actives (ajoutées par moi ou par le staff)
 │   ├── Plan de retour : phases, dates cibles, progression
 │   └── Séance du jour : exercices guidés (animation, séries × répétitions) ─► valider + ressenti 0-5
-├── AGENDA : calendrier plein écran (livrable 3)
-├── ÉQUIPE : défis, classements détaillés (livrable 3)
-└── PROFIL (livrable 3)
-    ├── Mes appareils : montre, capteur, recalibration, dernière synchro
-    ├── Gourde, objectifs, notifications (3/jour max par défaut)
+├── AGENDA : calendrier plein écran, ajout d'entraînement
+└── PROFIL
+    ├── Mon compte : sexe, âge, taille, poids, masse grasse, activité, séances, sommeil, alimentation
+    ├── Mon objectif : maintien, prise de masse, sèche, recomposition, endurance, reprise → cibles calculées
+    ├── Mes boissons, rappels (3/jour max par défaut)
     ├── Partage avec le staff : consentement, révocation
     ├── Journal des accès du staff (qui a consulté quoi, quand)
     └── Mes données : export (JSON), suppression du compte
@@ -53,9 +52,9 @@ Navigation principale (barre du bas, zone du pouce)
 | # | Parcours | Taps | Détail |
 |---|---|---|---|
 | P1 | **Matin, rien à faire** | 0 | La montre synchronise la nuit : sommeil, VFC, FC, énergie. Les scores se calculent tout seuls. |
-| P2 | Check-in express | 2 à 4 | Tap sur l'emoji, puis « Non, rien à signaler » (2 taps) ou zone + intensité + Valider (4 taps). Moins de 10 s. |
-| P3 | Boire | 1 | « +1 gourde » dans le dock, retour haptique, toast « Annuler ». |
-| P4 | Manger | 2 à 4 | Photo repas, aliments et macros détectés par l'IA, corrections d'un tap, puis Valider. |
+| P2 | Ressenti après séance | 2 à 4 | Tap sur l'emoji, puis « Rien à signaler » (2 taps) ou zone + intensité + Valider (4 taps). Moins de 10 s. |
+| P3 | Boire | 2 | « + Boisson » puis « Ma gourde · 1 L » (ou verre, électrolytes…), toast « Annuler ». |
+| P4 | Manger | 3 à 5 | Photo → plat et quantités reconnus (corrigeables) → Confirmer → macros calculées et ajoutées. |
 | P5 | Comprendre un score | 1 | Tap sur l'anneau : 30 jours, facteurs, explication. |
 | P6 | Personnaliser | 2 et plus | Icône réglages, glisser les poignées, interrupteurs, Enregistrer. |
 | P7 | Exercice de Récup | 2 | Séance du jour, puis Valider avec le ressenti (1 tap). |

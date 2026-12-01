@@ -5,7 +5,10 @@
  */
 import { canAccessOperator, type Actor, type Permission } from './access';
 import { buildContext } from './context';
-import { generateReturnPlan, planCalendarItems } from './rehab';
+import { findExercise, generateReturnPlan, planCalendarItems } from './rehab';
+import { GOALS } from './goals';
+import { mockGarminPayloads, mockPolarPayloads, providers } from './providers';
+import { ingest } from './store';
 import { SCORE_META, scoreHistory } from './scoring';
 import type { DataStore } from './store';
 import type {
@@ -14,6 +17,10 @@ import type {
   BodyZone,
   CalendarItem,
   CheckIn,
+  Consent,
+  Goal,
+  PersonalInfo,
+  ProviderId,
   DrinkPreset,
   EditInfo,
   Injury,
@@ -25,7 +32,7 @@ import type {
   SleepSession,
   WidgetPref,
 } from './types';
-import { addDays, atTime, clamp, round, toISODate, uid } from './util';
+import { addDays, atTime, clamp, hashString, rng, round, toISODate, uid } from './util';
 
 // ───────────────────────── Commandes ─────────────────────────
 
@@ -66,7 +73,14 @@ export type Command =
   | { type: 'injury.resolve'; id: string }
   | { type: 'event.add'; kind: 'instruction' | 'note'; title: string; detail?: string }
   | { type: 'calendar.add'; kind: 'checkup' | 'staff' | 'training'; title: string; start: string; durationMin: number; location?: string }
-  | { type: 'consent.revoke' };
+  | { type: 'consent.revoke' }
+  | { type: 'consent.grant' }
+  | { type: 'profile.update'; personal?: Partial<PersonalInfo>; goal?: Partial<Pick<Goal, 'type' | 'pace' | 'targetWeightKg'>> }
+  | { type: 'notifications.update'; enabled: boolean; maxPerDay: number }
+  | { type: 'onboarding.complete'; personal: PersonalInfo; goal: Pick<Goal, 'type' | 'pace' | 'targetWeightKg'>; provider: ProviderId | 'none'; layout: WidgetPref[]; consent: Consent['scope'] }
+  | { type: 'data.erase' }
+  | { type: 'exercise.complete'; exerciseId: string; painAfter: 0 | 1 | 2 | 3 | 4 | 5 }
+  | { type: 'plan.shiftPhase'; planId: string; phaseId: string; days: number };
 
 const PERM: Record<Command['type'], Permission> = {
   'drink.add': 'hydration:write',
@@ -93,6 +107,13 @@ const PERM: Record<Command['type'], Permission> = {
   'event.add': 'event:write',
   'calendar.add': 'calendar:write',
   'consent.revoke': 'consent:write',
+  'consent.grant': 'consent:write',
+  'profile.update': 'profile:write',
+  'notifications.update': 'profile:write',
+  'onboarding.complete': 'profile:write',
+  'data.erase': 'account:delete',
+  'exercise.complete': 'checkin:write',
+  'plan.shiftPhase': 'plan:write',
 };
 
 export class CommandError extends Error {
@@ -358,6 +379,135 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       return null;
     }
 
+    case 'consent.grant': {
+      const existing = store.consents.find((c) => c.operatorId === operatorId && c.docId === profile.docId);
+      if (existing) {
+        existing.revokedAt = null;
+        existing.grantedAt = now.toISOString();
+      } else store.consents.push({ operatorId, docId: profile.docId, scope: ['sleep', 'activity', 'heart', 'nutrition', 'glucose', 'pain', 'injuries'], grantedAt: now.toISOString(), revokedAt: null, version: '1.0' });
+      audit('Partage avec le staff accordé');
+      return null;
+    }
+
+    // ── Mon compte & objectif ──
+    case 'profile.update': {
+      const before = { ...profile.personal };
+      if (cmd.personal) profile.personal = sanitizePersonal({ ...profile.personal, ...cmd.personal });
+      if (cmd.goal) {
+        const changedType = cmd.goal.type && cmd.goal.type !== profile.goal.type;
+        profile.goal = { ...profile.goal, ...cmd.goal, since: changedType ? toISODate(now) : profile.goal.since };
+      }
+      const changes: string[] = [];
+      if (cmd.personal) {
+        for (const [k, v] of Object.entries(profile.personal)) if ((before as Record<string, unknown>)[k] !== v) changes.push(`${PERSONAL_LABELS[k] ?? k} : ${String(v)}`);
+      }
+      if (cmd.goal) changes.push(`objectif : ${GOALS[profile.goal.type].label} (${profile.goal.pace})`);
+      audit(`Profil mis à jour${changes.length ? ` · ${changes.join(', ')}` : ''}`);
+      return profile;
+    }
+    case 'notifications.update': {
+      profile.notifications = { enabled: cmd.enabled, maxPerDay: clamp(Math.round(cmd.maxPerDay), 0, 6) };
+      audit(`Rappels ${cmd.enabled ? `activés (${profile.notifications.maxPerDay}/jour max)` : 'désactivés'}`);
+      return profile.notifications;
+    }
+    case 'onboarding.complete': {
+      profile.personal = sanitizePersonal(cmd.personal);
+      profile.goal = { ...cmd.goal, since: toISODate(now) };
+      profile.layout = cmd.layout.length ? cmd.layout : profile.layout;
+      if (cmd.provider !== 'none') {
+        const adapter = providers[cmd.provider];
+        const id = uid('dev');
+        store.devices.push({
+          id,
+          operatorId,
+          provider: cmd.provider,
+          kind: 'watch',
+          model: `${adapter?.label ?? cmd.provider} (connexion simulée)`,
+          pairedAt: now.toISOString(),
+          calibrationEndsAt: new Date(now.getTime() + 7 * 86_400_000).toISOString(),
+          lastSyncAt: null,
+          active: true,
+        });
+        store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'device_paired', title: `${adapter?.label ?? 'Montre'} appairée · calibration de 7 jours lancée`, addedBy: author });
+        // Démo : première synchronisation simulée (la nuit dernière), au format natif de la marque
+        if (cmd.provider === 'garmin' || cmd.provider === 'polar') {
+          const h = now.getHours() + now.getMinutes() / 60;
+          const day = {
+            date: toISODate(now),
+            sleep: { bedtime: 23.2, durationMin: 455, deepPct: 0.17, remPct: 0.21, awakeMin: 20 },
+            hrv: 64,
+            restingHr: 56,
+            steps: Math.round(9000 * clamp((h - 6) / 16, 0.05, 1)),
+            activeKcal: 380,
+            stress: 30,
+            energyHigh: 78,
+            energyLow: 40,
+            ambientTempC: 22,
+            activities: [],
+          };
+          const r = rng(hashString(operatorId));
+          const payload = cmd.provider === 'garmin' ? mockGarminPayloads(day, r, operatorId) : mockPolarPayloads(day, r, operatorId);
+          ingest(store, id, cmd.provider === 'garmin' ? 'push' : 'pull', payload, now);
+        }
+      }
+      store.consents = store.consents.filter((c) => c.operatorId !== operatorId);
+      if (cmd.consent.length) store.consents.push({ operatorId, docId: profile.docId, scope: cmd.consent, grantedAt: now.toISOString(), revokedAt: null, version: '1.0' });
+      profile.onboardedAt = now.toISOString();
+      audit(`Inscription terminée · objectif ${GOALS[profile.goal.type].label}${cmd.consent.length ? ' · partage accordé' : ' · sans partage'}`);
+      return profile;
+    }
+    case 'data.erase': {
+      const keep = <T extends { operatorId: string }>(xs: T[]) => xs.filter((x) => x.operatorId !== operatorId);
+      store.sleeps = keep(store.sleeps);
+      store.dailies = keep(store.dailies);
+      store.activities = keep(store.activities);
+      store.glucose = keep(store.glucose);
+      store.meals = keep(store.meals);
+      store.hydration = keep(store.hydration);
+      store.checkins = keep(store.checkins);
+      store.injuries = keep(store.injuries);
+      store.plans = keep(store.plans);
+      store.completions = keep(store.completions);
+      store.events = keep(store.events);
+      store.calendar = keep(store.calendar);
+      store.devices = keep(store.devices);
+      store.consents = keep(store.consents);
+      store.accessLog = keep(store.accessLog);
+      store.audit = keep(store.audit);
+      profile.onboardedAt = null;
+      audit('Toutes les données ont été supprimées à la demande de l’opérateur');
+      return null;
+    }
+
+    // ── Rééducation ──
+    case 'exercise.complete': {
+      const ex = must(findExercise(cmd.exerciseId), 'Exercice');
+      const c = { id: uid('cmp'), operatorId, exerciseId: ex.id, date: toISODate(now), at: now.toISOString(), painAfter: cmd.painAfter };
+      store.completions.push(c);
+      store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'exercise_done', title: `${ex.name} validé`, detail: `Ressenti : ${cmd.painAfter}/5`, addedBy: author });
+      audit(`Exercice validé : ${ex.name} (douleur ${cmd.painAfter}/5)`);
+      return c;
+    }
+    case 'plan.shiftPhase': {
+      const plan = mine(store.plans, cmd.planId, 'Plan de retour');
+      const i = plan.phases.findIndex((p) => p.id === cmd.phaseId);
+      if (i < 0) throw new CommandError(404, 'Phase introuvable');
+      const days = clamp(Math.round(cmd.days), -60, 60);
+      if (addDays(plan.phases[i].targetDate, days) <= plan.phases[i].startDate) throw new CommandError(400, 'Une phase doit durer au moins un jour');
+      // La phase s'allonge ou se raccourcit, les suivantes glissent d'autant
+      plan.phases[i].targetDate = addDays(plan.phases[i].targetDate, days);
+      for (let k = i + 1; k < plan.phases.length; k++) {
+        plan.phases[k].startDate = addDays(plan.phases[k].startDate, days);
+        plan.phases[k].targetDate = addDays(plan.phases[k].targetDate, days);
+      }
+      plan.updatedAt = now.toISOString();
+      store.calendar = store.calendar.filter((c) => !(c.operatorId === operatorId && c.id.startsWith(`cal_${plan.id}`)) && !plan.phases.some((p) => c.id === `cal_${p.id}`));
+      store.calendar.push(...planCalendarItems(plan, toISODate(now)));
+      store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'plan_updated', title: `Plan de retour ajusté : « ${plan.phases[i].name} » ${days > 0 ? `+${days}` : days} j`, addedBy: author });
+      audit(`Plan de retour ajusté : phase « ${plan.phases[i].name} » ${days > 0 ? 'prolongée' : 'raccourcie'} de ${Math.abs(days)} j`);
+      return plan;
+    }
+
     // ── Récupération, consignes, rendez-vous (Doc et opérateur) ──
     case 'injury.add': {
       const injury: Injury = {
@@ -413,6 +563,32 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       return item;
     }
   }
+}
+
+const PERSONAL_LABELS: Record<string, string> = {
+  sex: 'sexe',
+  birthDate: 'date de naissance',
+  heightCm: 'taille',
+  weightKg: 'poids',
+  bodyFatPct: 'masse grasse',
+  activityLevel: 'activité',
+  sessionsPerWeek: 'séances/semaine',
+  sleepNeedMin: 'besoin de sommeil',
+  diet: 'alimentation',
+};
+
+function sanitizePersonal(p: PersonalInfo): PersonalInfo {
+  return {
+    sex: p.sex === 'F' ? 'F' : 'M',
+    birthDate: /^\d{4}-\d{2}-\d{2}$/.test(p.birthDate) ? p.birthDate : '1995-01-01',
+    heightCm: clamp(Math.round(p.heightCm), 140, 220),
+    weightKg: clamp(round(p.weightKg, 1), 40, 180),
+    bodyFatPct: p.bodyFatPct === undefined || p.bodyFatPct === null ? undefined : clamp(round(p.bodyFatPct, 1), 4, 50),
+    activityLevel: p.activityLevel,
+    sessionsPerWeek: clamp(Math.round(p.sessionsPerWeek), 0, 14),
+    sleepNeedMin: p.sleepNeedMin === undefined || p.sleepNeedMin === null ? undefined : clamp(Math.round(p.sleepNeedMin), 360, 660),
+    diet: p.diet,
+  };
 }
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -587,3 +763,36 @@ export const ACTIVITY_LABELS: Record<Activity['type'], string> = {
 };
 
 export { atTime };
+
+// ───────────────────────── Profil & Récupération ─────────────────────────
+
+/** Mon compte : informations personnelles, objectif, cibles calculées et leur détail. */
+export function getProfileView(store: DataStore, operatorId: string, now = new Date()) {
+  const ctx = buildContext(store, operatorId, now);
+  const user = store.users.find((u) => u.id === operatorId)!;
+  const consent = store.consents.find((c) => c.operatorId === operatorId && !c.revokedAt) ?? null;
+  return {
+    user: { id: user.id, firstName: user.firstName, lastName: user.lastName, callsign: user.callsign },
+    profile: ctx.profile,
+    plan: ctx.plan,
+    consent,
+    devices: store.devices.filter((d) => d.operatorId === operatorId),
+  };
+}
+
+/** Récupération : blessures, Plan de retour (statuts du jour), exercices et validations. */
+export function getRecovery(store: DataStore, operatorId: string, now = new Date()) {
+  const ctx = buildContext(store, operatorId, now);
+  const today = ctx.today;
+  const plans = ctx.plans.map((p) => ({
+    ...p,
+    injury: store.injuries.find((i) => i.id === p.injuryId)!,
+    phases: p.phases.map((ph) => ({ ...ph, exercises: ph.exerciseIds.map((id) => findExercise(id)!).filter(Boolean) })),
+  }));
+  return {
+    injuries: ctx.injuries,
+    plans,
+    completionsToday: ctx.completions.filter((c) => c.date === today),
+    completions14: ctx.completions.filter((c) => c.date >= addDays(today, -13)).sort((a, b) => b.at.localeCompare(a.at)),
+  };
+}

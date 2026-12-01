@@ -17,7 +17,9 @@ import type {
   CheckIn,
   Device,
   DrinkPreset,
+  Goal,
   ISODate,
+  PersonalInfo,
   Meal,
   MealItem,
   OperatorProfile,
@@ -26,6 +28,7 @@ import type {
   WidgetPref,
 } from './types';
 import { FOOD_DB, type FoodKey } from './nutrition';
+import { DEFAULT_PERSONAL } from './goals';
 import { addDays, atTime, clamp, hashString, rng, toISODate, type Rng } from './util';
 
 export const DEFAULT_LAYOUT: WidgetPref[] = [
@@ -43,6 +46,8 @@ export const DEMO_IDS = {
   lucas: 'op_lucas',
   karim: 'op_karim',
   thomas: 'op_thomas',
+  /** Nouvel arrivant : pas encore d'onboarding (montre, consentement, profil, objectif). */
+  hugo: 'op_hugo',
   doc: 'doc_morel',
   chief: 'chief_dubois',
 } as const;
@@ -187,24 +192,28 @@ export function buildDemoStore(now = new Date()): DataStore {
     { id: DEMO_IDS.lucas, role: 'operator', firstName: 'Lucas', lastName: 'Martin', callsign: 'VIPER', teamId: 'team_alpha', avatarHue: 8 },
     { id: DEMO_IDS.karim, role: 'operator', firstName: 'Karim', lastName: 'Benali', callsign: 'ATLAS', teamId: 'team_alpha', avatarHue: 28 },
     { id: DEMO_IDS.thomas, role: 'operator', firstName: 'Thomas', lastName: 'Leroy', callsign: 'GHOST', teamId: 'team_alpha', avatarHue: 350 },
+    { id: DEMO_IDS.hugo, role: 'operator', firstName: 'Hugo', lastName: 'Petit', callsign: 'NOVA', teamId: 'team_alpha', avatarHue: 200 },
     { id: DEMO_IDS.doc, role: 'doc', firstName: 'Claire', lastName: 'Morel', teamId: 'team_alpha' },
     { id: DEMO_IDS.chief, role: 'chief', firstName: 'Marc', lastName: 'Dubois', teamId: 'team_alpha' },
   ];
   s.users = users;
 
-  const profile = (userId: string, weightKg: number, proteinG: number, kcal: number): OperatorProfile => ({
+  const profile = (userId: string, personal: PersonalInfo, goal: Goal, onboarded = true): OperatorProfile => ({
     userId,
     docId: DEMO_IDS.doc,
-    weightKg,
-    heightCm: 180,
-    birthYear: 1994,
-    targets: { proteinG, carbsG: Math.round((kcal * 0.45) / 4), fatG: Math.round((kcal * 0.28) / 9), kcal, sleepMin: 480, steps: 12000 },
+    personal,
+    goal,
     drinks: DEFAULT_DRINKS.map((d) => ({ ...d })),
     layout: DEFAULT_LAYOUT.map((w) => ({ ...w })),
-    notifications: { maxPerDay: 3, enabled: true },
-    onboardedAt: ago(60),
+    notifications: { enabled: true, maxPerDay: 3 },
+    onboardedAt: onboarded ? ago(60) : null,
   });
-  s.profiles = [profile(DEMO_IDS.lucas, 78, 160, 2900), profile(DEMO_IDS.karim, 84, 170, 2700), profile(DEMO_IDS.thomas, 81, 160, 2800)];
+  s.profiles = [
+    profile(DEMO_IDS.lucas, { sex: 'M', birthDate: '1996-04-12', heightCm: 180, weightKg: 78, bodyFatPct: 13, activityLevel: 'active', sessionsPerWeek: 6, diet: 'omnivore' }, { type: 'maintien', pace: 'standard', since: ago(40).slice(0, 10) }),
+    profile(DEMO_IDS.karim, { sex: 'M', birthDate: '1991-09-03', heightCm: 184, weightKg: 84, activityLevel: 'active', sessionsPerWeek: 5, diet: 'halal' }, { type: 'reprise', pace: 'standard', since: injuryDateFor(today) }),
+    profile(DEMO_IDS.thomas, { sex: 'M', birthDate: '1998-01-22', heightCm: 178, weightKg: 84, bodyFatPct: 20, activityLevel: 'active', sessionsPerWeek: 4, diet: 'omnivore' }, { type: 'seche', pace: 'standard', targetWeightKg: 79, since: ago(25).slice(0, 10) }),
+    profile(DEMO_IDS.hugo, { ...DEFAULT_PERSONAL }, { type: 'maintien', pace: 'standard', since: today }, false),
+  ];
 
   s.consents = [DEMO_IDS.lucas, DEMO_IDS.karim, DEMO_IDS.thomas].map((operatorId) => ({
     operatorId,
@@ -229,7 +238,7 @@ export function buildDemoStore(now = new Date()): DataStore {
     dev({ id: 'dev_thomas_garmin', operatorId: DEMO_IDS.thomas, provider: 'garmin', kind: 'watch', model: 'Garmin Instinct 2X', pairedAt: ago(300) }),
   ];
 
-  const injuryDate = addDays(today, -12);
+  const injuryDate = injuryDateFor(today);
   const thomasLastDay = addDays(today, -3);
 
   for (let i = 0; i < DAYS; i++) {
@@ -467,6 +476,8 @@ export function buildDemoStore(now = new Date()): DataStore {
   s.generatedAt = now.toISOString();
   return s;
 }
+
+export const injuryDateFor = (today: ISODate) => addDays(today, -12);
 
 function setTemp(s: DataStore, opId: string, date: ISODate, temp: number) {
   const d = s.dailies.find((x) => x.operatorId === opId && x.date === date);

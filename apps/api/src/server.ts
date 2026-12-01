@@ -16,6 +16,8 @@ import {
   docOverview,
   getAudit,
   getHistory,
+  getProfileView,
+  getRecovery,
   getScoreDetail,
   ingest,
   SCORE_KEYS,
@@ -95,6 +97,16 @@ app.get<{ Params: { id: string; kind: string } }>('/api/operators/:id/history/:k
   if (!['forme', 'sommeil', 'douleur', 'nutrition'].includes(req.params.kind)) return reply.code(404).send({ error: 'Historique inconnu' });
   if (!guard(req, reply, req.params.id, 'score:read', `Consultation de l'historique ${req.params.kind}`)) return;
   return getHistory(store, req.params.id, req.params.kind as HistoryKind, new Date());
+});
+
+app.get<OpParams>('/api/operators/:id/profile', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'dashboard:read', 'Consultation du profil')) return;
+  return getProfileView(store, req.params.id, new Date());
+});
+
+app.get<OpParams>('/api/operators/:id/recovery', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'dashboard:read', 'Consultation de la Récupération')) return;
+  return getRecovery(store, req.params.id, new Date());
 });
 
 /** Toutes les écritures (opérateur et Doc). */

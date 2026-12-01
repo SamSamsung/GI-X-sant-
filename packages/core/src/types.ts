@@ -80,17 +80,59 @@ export interface WidgetPref {
   visible: boolean;
 }
 
+export type Sex = 'M' | 'F';
+/** Activité hors entraînement (métier, déplacements) : sert au calcul de la dépense de base. */
+export type ActivityLevel = 'sedentary' | 'light' | 'active' | 'very_active';
+export type Diet = 'omnivore' | 'vegetarien' | 'vegan' | 'sans_porc' | 'halal';
+
+/** Informations personnelles saisies dans « Mon compte » (toutes modifiables). */
+export interface PersonalInfo {
+  sex: Sex;
+  birthDate: ISODate;
+  heightCm: number;
+  weightKg: number;
+  /** Masse grasse en %, facultative (balance, pli cutané). Si connue : formule de Katch-McArdle. */
+  bodyFatPct?: number;
+  activityLevel: ActivityLevel;
+  /** Séances d'entraînement visées par semaine. */
+  sessionsPerWeek: number;
+  /** Besoin de sommeil choisi par l'opérateur (min). Absent → calculé selon l'âge et la charge. */
+  sleepNeedMin?: number;
+  diet: Diet;
+}
+
+export type GoalType = 'maintien' | 'prise_de_masse' | 'seche' | 'recomposition' | 'endurance' | 'reprise';
+export type GoalPace = 'douce' | 'standard' | 'rapide';
+
+export interface Goal {
+  type: GoalType;
+  pace: GoalPace;
+  targetWeightKg?: number;
+  since: ISODate;
+}
+
+/** Objectifs quotidiens, toujours calculés à partir du profil, de l'objectif et de l'activité réelle. */
+export interface Targets {
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  kcal: number;
+  sleepMin: number;
+  steps: number;
+  sessionsPerWeek: number;
+  /** Base d'hydratation hors effort (mL). */
+  waterBaseMl: number;
+}
+
 export interface OperatorProfile {
   userId: string;
   docId: string;
-  weightKg: number;
-  heightCm: number;
-  birthYear: number;
-  targets: { proteinG: number; carbsG: number; fatG: number; kcal: number; sleepMin: number; steps: number };
+  personal: PersonalInfo;
+  goal: Goal;
   /** Boissons rapides, personnalisables (nom, contenance, électrolytes). */
   drinks: DrinkPreset[];
   layout: WidgetPref[];
-  notifications: { maxPerDay: number; enabled: boolean };
+  notifications: { enabled: boolean; maxPerDay: number };
   onboardedAt: ISODateTime | null;
 }
 

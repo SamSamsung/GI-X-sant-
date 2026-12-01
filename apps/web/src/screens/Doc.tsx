@@ -5,11 +5,11 @@
  */
 import { AlertTriangle, ChevronLeft, LogOut, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { SCORE_META, ZONE_LABELS, type Alert, type BodyZone, type ScoreKey } from '@gix/core';
+import { GOALS, SCORE_META, ZONE_LABELS, type Alert, type BodyZone, type ScoreKey } from '@gix/core';
 import { Field, Stepper, toLocalInput, fromLocalInput } from '../components/Form';
-import type { Api, AuditRow, DemoUser, DocRow } from '../lib/api';
+import type { Api, AuditRow, DemoUser, DocRow, ProfileView, Recovery } from '../lib/api';
 import { scoreColor } from '../lib/theme';
-import { setThemeColor, timeAgo } from '../lib/ui';
+import { fmtHm, setThemeColor, timeAgo } from '../lib/ui';
 import { PainSheet } from '../widgets/CheckIn';
 import { ScoreDetail } from './ScoreDetail';
 
@@ -122,6 +122,8 @@ function DocOperator({ api, row, rev, onBack, onChanged }: { api: Api; row: DocR
   const [tab, setTab] = useState<'synthese' | ScoreKey | 'journal'>('synthese');
   const [alerts, setAlerts] = useState<Alert[]>(row.alerts);
   const [journal, setJournal] = useState<AuditRow[]>([]);
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  const [prof, setProf] = useState<ProfileView | null>(null);
   const [msg, setMsg] = useState('');
   const [pain, setPain] = useState(false);
   const [inj, setInj] = useState<{ zone: BodyZone; label: string; severity: 1 | 2 | 3; occurredOn: string }>({ zone: 'knee_r', label: '', severity: 2, occurredOn: new Date().toISOString().slice(0, 10) });
@@ -131,6 +133,8 @@ function DocOperator({ api, row, rev, onBack, onChanged }: { api: Api; row: DocR
   useEffect(() => {
     api.alerts(op.id).then(setAlerts);
     api.operatorAudit(op.id).then(setJournal);
+    api.recovery(op.id).then(setRecovery);
+    api.profile(op.id).then(setProf);
   }, [api, op.id, rev]);
 
   const run = async (cmd: Parameters<Api['command']>[1], ok: string) => {
@@ -179,6 +183,41 @@ function DocOperator({ api, row, rev, onBack, onChanged }: { api: Api; row: DocR
                 <p className="w-sub">Aucune alerte.</p>
               )}
             </div>
+
+            {prof && (
+              <div className="card">
+                <strong className="card-title">Profil & objectif</strong>
+                <ul className="audit">
+                  <li>{prof.profile.personal.sex === 'M' ? 'Homme' : 'Femme'} · {prof.plan.breakdown.age} ans · {prof.profile.personal.heightCm} cm · {prof.profile.personal.weightKg.toString().replace('.', ',')} kg<small>IMC {prof.plan.breakdown.bmi.toString().replace('.', ',')} · {prof.profile.personal.sessionsPerWeek} séances/semaine</small></li>
+                  <li>Objectif : {GOALS[prof.profile.goal.type].label}<small>{prof.plan.targets.kcal} kcal · {prof.plan.targets.proteinG} g de protéines · sommeil {fmtHm(prof.plan.targets.sleepMin)} · {prof.plan.targets.steps.toLocaleString('fr-FR')} pas</small></li>
+                </ul>
+              </div>
+            )}
+
+            {recovery?.plans.filter((p) => p.injury?.status === 'active').map((plan) => (
+              <div className="card" key={plan.id}>
+                <strong className="card-title">Plan de retour · {plan.injury.label}</strong>
+                <p className="w-sub">Allongez ou raccourcissez une phase : les suivantes glissent et son calendrier est mis à jour.</p>
+                <ul className="audit">
+                  {plan.phases.map((ph) => (
+                    <li key={ph.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span>
+                        <strong>{ph.name}</strong> {ph.status === 'current' && <span className="lvl ok">en cours</span>}
+                        <small>{new Date(`${ph.startDate}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} → {new Date(`${ph.targetDate}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })} · {ph.exercises.map((e) => e.name).join(', ')}</small>
+                      </span>
+                      {ph.status !== 'done' && (
+                        <span style={{ display: 'flex', gap: 4 }}>
+                          <button className="btn sm secondary" aria-label={`Raccourcir ${ph.name} de 2 jours`} onClick={() => run({ type: 'plan.shiftPhase', planId: plan.id, phaseId: ph.id, days: -2 }, `Phase « ${ph.name} » raccourcie de 2 jours.`)}>−2 j</button>
+                          <button className="btn sm secondary" aria-label={`Prolonger ${ph.name} de 2 jours`} onClick={() => run({ type: 'plan.shiftPhase', planId: plan.id, phaseId: ph.id, days: 2 }, `Phase « ${ph.name} » prolongée de 2 jours.`)}>+2 j</button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="w-sub">Exercices validés sur 14 jours : {recovery.completions14.length}</p>
+                <button className="btn sm danger" onClick={() => run({ type: 'injury.resolve', id: plan.injury.id }, 'Récupération clôturée.')}>Clôturer la Récupération</button>
+              </div>
+            ))}
 
             <div className="card">
               <strong className="card-title">Ajouter une blessure</strong>

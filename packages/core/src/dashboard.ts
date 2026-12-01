@@ -20,6 +20,8 @@ import type {
   WidgetPref,
 } from './types';
 import { addDays, hoursSince, round } from './util';
+import { computeReminders, type Reminder } from './reminders';
+import { GOALS } from './goals';
 
 export interface ScoreCard extends ScoreResult {
   trend: { dir: TrendDir; delta: number | null };
@@ -48,6 +50,8 @@ export interface DashboardDTO {
   /** Séance terminée sans ressenti noté : la carte « Comment tu te sens ? » s'affiche. */
   pendingSession: { activityId: string; label: string; type: string; endedAt: string; durationMin: number } | null;
   drinks: DrinkPreset[];
+  reminders: Reminder[];
+  goal: { type: string; label: string };
   glucose:
     | { mode: 'cgm'; unit: 'g/L'; target: [number, number]; points: Array<{ t: string; v: number }>; meals: MealPin[]; last?: number; timeInRange?: number }
     | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel }>; meals: MealPin[]; peakLevel: GlycemicLevel | null };
@@ -116,7 +120,7 @@ function computeBadges(ctx: OpContext, date: ISODate, streak: number): Badge[] {
   let proteinDays = 0;
   for (let i = 1; i <= 7; i++) {
     const t = mealTotals(ctx.meals.get(addDays(date, -i)) ?? []);
-    if (t.proteinG >= ctx.profile.targets.proteinG * 0.9) proteinDays++;
+    if (t.proteinG >= ctx.targets.proteinG * 0.9) proteinDays++;
   }
   badges.push(proteinDays >= 5 ? { id: 'protein_week', label: 'Semaine protéinée', icon: 'beef', earnedAt: date } : { id: 'protein_week', label: 'Semaine protéinée', icon: 'beef', progress: round(proteinDays / 5, 2) });
   // Nuits ≥ 7 h 30 sur 7 jours
@@ -189,7 +193,7 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     : null;
 
   // Apports
-  const t = ctx.profile.targets;
+  const t = ctx.targets;
   const totals = mealTotals(meals);
   const hydration = estimateHydration(ctx, day);
 
@@ -228,7 +232,7 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     sync: {
       lastWatchSync: ctx.lastWatchSync,
       hoursSince: Number.isFinite(h) ? round(h, 1) : -1,
-      stale: h > 30,
+      stale: Number.isFinite(h) && h > 30,
       devices: devices.map((d) => ({ id: d.id, model: d.model, kind: d.kind, lastSyncAt: d.lastSyncAt, calibration: calibrationStatus(d, now) })),
     },
     calibration: calibrationStatus(watch, now),
@@ -236,6 +240,8 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     checkin: { doneToday: lastCheckin?.date === day, lastAt: lastCheckin?.at ?? null },
     pendingSession,
     drinks: ctx.profile.drinks,
+    reminders: computeReminders(store, operatorId, now),
+    goal: { type: ctx.profile.goal.type, label: GOALS[ctx.profile.goal.type].label },
     glucose,
     sleep,
     intake: {

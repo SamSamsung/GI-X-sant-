@@ -4,9 +4,10 @@ import type { Api, DemoUser } from '../lib/api';
 import { setThemeColor } from '../lib/ui';
 
 const BLURB: Record<string, string> = {
-  op_lucas: 'En forme · montre + capteur glycémie',
-  op_karim: 'Genou en Plan de retour · nouvelle montre',
-  op_thomas: 'Ne saisit rien · pas de sync depuis 3 jours',
+  op_lucas: 'En forme · objectif maintien · photographie ses repas',
+  op_karim: 'Genou en Plan de retour · nouvelle montre en calibration',
+  op_thomas: 'Objectif sèche · ne saisit rien · pas de sync depuis 3 jours',
+  op_hugo: 'Nouvel arrivant · premier lancement (inscription)',
   doc_morel: 'Espace staff santé (ordinateur)',
   chief_dubois: 'Version 2.0 · tendances d’équipe',
 };

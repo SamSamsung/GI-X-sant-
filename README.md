@@ -18,6 +18,7 @@ Profils de démo :
 - **VIPER** : en forme, montre Garmin, photographie ses repas.
 - **ATLAS** : entorse du genou en Plan de retour, nouvelle montre Polar en calibration (jour 5/7).
 - **GHOST** : ne saisit rien, pas de synchro depuis 3 jours.
+- **NOVA** : nouvel arrivant, parcours d'inscription complet.
 - **Doc** : espace staff (liste triée par alerte, blessure → Plan de retour, consignes, rendez-vous, historiques modifiables, journal).
 
 ## Branche
@@ -65,9 +66,15 @@ apps/web        PWA React + TypeScript + Recharts
 docs/           arborescence, parcours, hypothèses
 ```
 
+## Documentation
+- `docs/00-hypotheses.md` : décisions et hypothèses.
+- `docs/01-arborescence-parcours.md` : écrans et parcours.
+- `docs/03-etat-des-lieux.md` : ce qui fonctionne, ce qui attend une API.
+- `docs/04-calculs.md` : **tous les calculs** (modèle de données, objectifs, 5 scores, hydratation, glycémie estimée, IA repas, calibration, alertes, rappels, Plan de retour).
+
 ## Avancement des livrables
-1. ✅ Arborescence et parcours : `docs/01-arborescence-parcours.md`
-2. ✅ Tableau de bord complet (style sobre « santé », notes colorées vert → rouge), avec données fictives (+ détail d'un score, check-in, personnalisation)
-3. 🟡 Fait : photo repas IA en 2 étapes (API Claude), espace Doc synchronisé, historiques modifiables, boissons personnalisables, journal des actions. Reste à faire : onboarding (appairage, calibration, consentement, choix des modules), onglets Récup et Agenda.
-4. ⏳ Document modèle de données et formules (le code de référence existe déjà dans `packages/core/src/scoring`)
-5. 🟡 Règles d'alertes codées (`packages/core/src/alerts.ts`, résumées dans `docs/00-hypotheses.md`). Reste à faire : le document détaillé.
+1. ✅ Arborescence et parcours.
+2. ✅ Tableau de bord (style sobre « santé », notes colorées vert → rouge).
+3. ✅ Photo repas IA en 2 étapes (API Claude, simulation sans clé), espace Doc synchronisé, inscription au premier lancement, Récup, Agenda, Profil et objectif.
+4. ✅ Modèle de données et formules : `docs/04-calculs.md`.
+5. ✅ Règles d'absence de données, alertes Doc et rappels : `docs/04-calculs.md` § 4.8-4.9.

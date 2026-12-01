@@ -5,12 +5,13 @@ import { BodyMap } from '../components/BodyMap';
 import { Sheet } from '../components/Sheet';
 import { fmtTime, haptic } from '../lib/ui';
 
+/** Échelle de ressenti, du plus bas (batterie à plat) au plus haut (biceps). */
 export const MOODS = [
-  { v: 1, e: '😫', l: 'HS' },
-  { v: 2, e: '😕', l: 'Bof' },
-  { v: 3, e: '😐', l: 'Correct' },
-  { v: 4, e: '🙂', l: 'Bien' },
-  { v: 5, e: '😄', l: 'Au top' },
+  { v: 1, e: '🪫', l: 'À plat' },
+  { v: 2, e: '😮‍💨', l: 'Entamé' },
+  { v: 3, e: '😐', l: 'RAS' },
+  { v: 4, e: '👊', l: 'Opérationnel' },
+  { v: 5, e: '💪', l: 'Au max' },
 ] as const;
 
 export type Mood = 1 | 2 | 3 | 4 | 5;
@@ -34,6 +35,7 @@ export function CheckInCard({ d, onStart }: { d: DashboardDTO; onStart: (m: Mood
         {MOODS.map((m) => (
           <button key={m.v} className="mood" onClick={() => { haptic(10); onStart(m.v); }} aria-label={m.l}>
             <span aria-hidden>{m.e}</span>
+            <small>{m.l}</small>
           </button>
         ))}
       </div>
