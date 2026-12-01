@@ -3,6 +3,7 @@ import { providers } from './providers';
 import type { NormalizedBatch } from './providers/types';
 import type {
   AccessLogEntry,
+  AuditEntry,
   Activity,
   Alert,
   CalendarItem,
@@ -23,16 +24,6 @@ import type {
   TimelineEvent,
   User,
 } from './types';
-
-/** Coéquipier affiché dans « Mon équipe » : uniquement des données sport, jamais médicales. */
-export interface TeamMate {
-  userId: string;
-  name: string;
-  callsign: string;
-  weekSteps: number;
-  streak: number;
-  regularity: number; // % de jours actifs sur 28 j
-}
 
 export interface DataStore {
   version: number;
@@ -57,10 +48,10 @@ export interface DataStore {
   calendar: CalendarItem[];
   alerts: Alert[];
   accessLog: AccessLogEntry[];
-  teamExtras: TeamMate[];
+  audit: AuditEntry[];
 }
 
-export const STORE_VERSION = 1;
+export const STORE_VERSION = 2;
 
 export const emptyStore = (): DataStore => ({
   version: STORE_VERSION,
@@ -85,7 +76,7 @@ export const emptyStore = (): DataStore => ({
   calendar: [],
   alerts: [],
   accessLog: [],
-  teamExtras: [],
+  audit: [],
 });
 
 const upsert = <T>(arr: T[], item: T, key: (x: T) => string) => {

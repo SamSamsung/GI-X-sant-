@@ -9,14 +9,13 @@ import { haptic } from '../lib/ui';
 
 export const WIDGET_LABEL: Record<WidgetId, { name: string; hint: string }> = {
   scores: { name: 'Scores', hint: 'Santé, Forme, Sommeil, Douleur, Nutrition' },
-  checkin: { name: 'Check-in du matin', hint: 'Humeur + douleur en 10 s' },
+  checkin: { name: 'Ressenti après séance', hint: 'Apparaît après chaque séance' },
   glucose: { name: 'Glycémie', hint: 'Courbe du jour et repas' },
   sleep: { name: 'Sommeil', hint: 'Phases de la nuit' },
   protein: { name: 'Protéines', hint: '% de l’objectif' },
   intake: { name: 'Apports du jour', hint: 'Macros, hydratation, actions rapides' },
   events: { name: 'Historique', hint: 'Exercices, consignes, événements' },
   calendar: { name: 'Calendrier', hint: 'Check-up, séances, Récup' },
-  team: { name: 'Mon équipe', hint: 'Classement et défis' },
 };
 
 function Row({ w, onToggle }: { w: WidgetPref; onToggle: () => void }) {

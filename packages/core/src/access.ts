@@ -23,11 +23,13 @@ export type Permission =
   | 'export:read'
   | 'account:delete'
   | 'consent:write'
+  | 'history:write'
   | 'team:trends:read';
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
-  operator: ['dashboard:read', 'checkin:write', 'hydration:write', 'meal:write', 'layout:write', 'score:read', 'injury:write', 'event:write', 'accesslog:read', 'export:read', 'account:delete', 'consent:write'],
-  doc: ['dashboard:read', 'score:read', 'injury:write', 'plan:write', 'event:write', 'calendar:write', 'alerts:read'],
+  operator: ['dashboard:read', 'checkin:write', 'hydration:write', 'meal:write', 'layout:write', 'score:read', 'injury:write', 'event:write', 'calendar:write', 'history:write', 'accesslog:read', 'export:read', 'account:delete', 'consent:write'],
+  // Le Doc peut tout renseigner et corriger (synchronisation Doc ↔ opérateur), sauf la mise en page et le consentement.
+  doc: ['dashboard:read', 'score:read', 'checkin:write', 'hydration:write', 'meal:write', 'history:write', 'injury:write', 'plan:write', 'event:write', 'calendar:write', 'alerts:read', 'accesslog:read'],
   chief: ['team:trends:read'],
 };
 

@@ -1,61 +1,483 @@
 /**
- * Cas d'usage (mutations et lectures) partagés par l'API REST et le mode démo hors-ligne.
- * Le contrôle d'accès est fait AVANT d'appeler ces fonctions (voir access.ts).
+ * Commandes (toutes les écritures) et lectures partagées par l'API REST et le mode démo hors-ligne.
+ * Opérateur et Doc passent par le même `dispatch` : mêmes données, mêmes règles, et chaque écriture
+ * est tracée dans le journal des actions (`store.audit`), avec la valeur d'origine en cas de correction.
  */
+import { canAccessOperator, type Actor, type Permission } from './access';
 import { buildContext } from './context';
+import { generateReturnPlan, planCalendarItems } from './rehab';
 import { SCORE_META, scoreHistory } from './scoring';
 import type { DataStore } from './store';
-import type { BodyZone, CheckIn, ISODate, ScoreKey, WidgetPref } from './types';
-import { toISODate, uid } from './util';
+import type {
+  Activity,
+  Author,
+  BodyZone,
+  CalendarItem,
+  CheckIn,
+  DrinkPreset,
+  EditInfo,
+  Injury,
+  ISODate,
+  Meal,
+  MealItem,
+  PainReport,
+  ScoreKey,
+  SleepSession,
+  WidgetPref,
+} from './types';
+import { addDays, atTime, clamp, round, toISODate, uid } from './util';
 
-export function addBottle(store: DataStore, operatorId: string, now = new Date(), count = 1) {
-  const p = store.profiles.find((x) => x.userId === operatorId)!;
-  if (count < 0) {
-    // annulation du dernier ajout du jour
-    const today = toISODate(now);
-    const mine = store.hydration.filter((h) => h.operatorId === operatorId && toISODate(new Date(h.at)) === today);
-    const last = mine.sort((a, b) => b.at.localeCompare(a.at))[0];
-    if (last) store.hydration = store.hydration.filter((h) => h.id !== last.id);
-    return;
-  }
-  for (let i = 0; i < count; i++) store.hydration.push({ id: uid('hyd'), operatorId, at: now.toISOString(), ml: p.bottleMl, origin: 'manual' });
+// ───────────────────────── Commandes ─────────────────────────
+
+export interface MealItemInput {
+  id?: string;
+  name: string;
+  emoji?: string;
+  grams: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  kcal: number;
+  glycemicIndex?: number;
+  removed?: boolean;
 }
 
-export function submitCheckIn(
-  store: DataStore,
-  operatorId: string,
-  input: { mood?: 1 | 2 | 3 | 4 | 5; pains: Array<{ zone: BodyZone; intensity: 1 | 2 | 3 | 4 | 5 }>; noPain?: boolean },
-  now = new Date(),
-): CheckIn {
-  const date = toISODate(now);
-  store.checkins = store.checkins.filter((c) => !(c.operatorId === operatorId && c.date === date));
-  const c: CheckIn = { id: uid('chk'), operatorId, date, at: now.toISOString(), mood: input.mood, pains: input.pains, noPain: input.noPain ?? input.pains.length === 0 };
-  store.checkins.push(c);
-  if (input.mood) {
-    const s = store.sleeps.find((x) => x.operatorId === operatorId && x.date === date && !x.nap);
-    if (s) s.wakeFeeling = input.mood;
+export type Command =
+  | { type: 'drink.add'; presetId: string }
+  | { type: 'drink.update'; id: string; ml: number; label?: string; electrolytes?: boolean }
+  | { type: 'drink.delete'; id: string }
+  | { type: 'drinks.setPresets'; presets: DrinkPreset[] }
+  | { type: 'checkin.submit'; activityId?: string; mood?: 1 | 2 | 3 | 4 | 5; pains: PainReport[]; noPain?: boolean }
+  | { type: 'pain.add'; pains: PainReport[]; at?: string; note?: string }
+  | { type: 'checkin.update'; id: string; pains: PainReport[]; mood?: 1 | 2 | 3 | 4 | 5 | null }
+  | { type: 'checkin.delete'; id: string }
+  | { type: 'sleep.update'; id: string; start: string; end: string; wakeFeeling?: 1 | 2 | 3 | 4 | 5 | null }
+  | { type: 'sleep.add'; start: string; end: string; nap: boolean; wakeFeeling?: 1 | 2 | 3 | 4 | 5 }
+  | { type: 'sleep.delete'; id: string }
+  | { type: 'activity.add'; start: string; durationMin: number; activityType: Activity['type']; label: string; rpe: number }
+  | { type: 'activity.update'; id: string; durationMin?: number; rpe?: number; label?: string; activityType?: Activity['type'] }
+  | { type: 'activity.delete'; id: string }
+  | { type: 'steps.update'; date: ISODate; steps: number }
+  | { type: 'meal.add'; label: string; at?: string; items: MealItemInput[]; source: 'photo' | 'manual'; analyzer: 'claude' | 'mock' | 'database'; emoji?: string }
+  | { type: 'meal.update'; id: string; label?: string; items: MealItemInput[] }
+  | { type: 'meal.delete'; id: string }
+  | { type: 'layout.set'; layout: WidgetPref[] }
+  | { type: 'injury.add'; zone: BodyZone; label: string; severity: 1 | 2 | 3; occurredOn: ISODate }
+  | { type: 'injury.resolve'; id: string }
+  | { type: 'event.add'; kind: 'instruction' | 'note'; title: string; detail?: string }
+  | { type: 'calendar.add'; kind: 'checkup' | 'staff' | 'training'; title: string; start: string; durationMin: number; location?: string }
+  | { type: 'consent.revoke' };
+
+const PERM: Record<Command['type'], Permission> = {
+  'drink.add': 'hydration:write',
+  'drink.update': 'history:write',
+  'drink.delete': 'history:write',
+  'drinks.setPresets': 'hydration:write',
+  'checkin.submit': 'checkin:write',
+  'pain.add': 'checkin:write',
+  'checkin.update': 'history:write',
+  'checkin.delete': 'history:write',
+  'sleep.update': 'history:write',
+  'sleep.add': 'history:write',
+  'sleep.delete': 'history:write',
+  'activity.add': 'history:write',
+  'activity.update': 'history:write',
+  'activity.delete': 'history:write',
+  'steps.update': 'history:write',
+  'meal.add': 'meal:write',
+  'meal.update': 'history:write',
+  'meal.delete': 'history:write',
+  'layout.set': 'layout:write',
+  'injury.add': 'injury:write',
+  'injury.resolve': 'injury:write',
+  'event.add': 'event:write',
+  'calendar.add': 'calendar:write',
+  'consent.revoke': 'consent:write',
+};
+
+export class CommandError extends Error {
+  constructor(
+    public status: 400 | 401 | 403 | 404,
+    message: string,
+  ) {
+    super(message);
   }
-  for (const p of input.pains.filter((x) => x.intensity >= 3)) {
-    store.events.push({
-      id: uid('evt'),
-      operatorId,
-      at: now.toISOString(),
-      kind: 'note',
-      title: `Douleur ${ZONE_LABELS[p.zone].toLowerCase()} · ${p.intensity}/5`,
-      addedBy: { role: 'operator', userId: operatorId },
-    });
-  }
-  return c;
 }
 
-export function setLayout(store: DataStore, operatorId: string, layout: WidgetPref[]) {
-  const p = store.profiles.find((x) => x.userId === operatorId)!;
-  const known = new Set(p.layout.map((w) => w.id));
-  const clean = layout.filter((w) => known.has(w.id));
-  for (const w of p.layout) if (!clean.some((c) => c.id === w.id)) clean.push(w);
-  p.layout = clean;
-  return p.layout;
+const must = <T>(x: T | undefined, what: string): T => {
+  if (!x) throw new CommandError(404, `${what} introuvable`);
+  return x;
+};
+
+const fmtMin = (m: number) => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`;
+
+/** Point d'entrée unique de toutes les écritures. */
+export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd: Command, now = new Date()): unknown {
+  const decision = canAccessOperator(store, actor, operatorId, PERM[cmd.type]);
+  if (!decision.ok) throw new CommandError(decision.status, decision.reason);
+  const author: Author = { role: actor.role === 'doc' ? 'doc' : 'operator', userId: actor.userId };
+  const profile = must(store.profiles.find((p) => p.userId === operatorId), 'Profil');
+  const edit = (original: Record<string, unknown>, prev?: EditInfo): EditInfo => ({ by: author, at: now.toISOString(), original: prev?.original ?? original });
+  const audit = (summary: string) =>
+    store.audit.push({ id: uid('aud'), operatorId, actorId: actor.userId, actorRole: actor.role, action: cmd.type, summary, at: now.toISOString() });
+  const mine = <T extends { id: string; operatorId: string }>(xs: T[], id: string, what: string) => must(xs.find((x) => x.id === id && x.operatorId === operatorId), what);
+  const docEvent = (title: string, detail?: string) => {
+    if (actor.role === 'doc') store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'note', title, detail, addedBy: author });
+  };
+
+  switch (cmd.type) {
+    // ── Hydratation ──
+    case 'drink.add': {
+      const d = must(profile.drinks.find((x) => x.id === cmd.presetId), 'Boisson');
+      const log = { id: uid('hyd'), operatorId, at: now.toISOString(), ml: d.ml, label: d.label, presetId: d.id, electrolytes: d.electrolytes, origin: 'manual' as const };
+      store.hydration.push(log);
+      audit(`Boisson ajoutée : ${d.label} (${d.ml} mL)`);
+      return log;
+    }
+    case 'drink.update': {
+      const h = mine(store.hydration, cmd.id, 'Boisson');
+      h.edited = edit({ ml: h.ml, label: h.label }, h.edited);
+      h.ml = clamp(Math.round(cmd.ml), 10, 5000);
+      if (cmd.label !== undefined) h.label = cmd.label;
+      if (cmd.electrolytes !== undefined) h.electrolytes = cmd.electrolytes;
+      audit(`Boisson modifiée : ${h.label ?? 'boisson'} → ${h.ml} mL`);
+      return h;
+    }
+    case 'drink.delete': {
+      const h = mine(store.hydration, cmd.id, 'Boisson');
+      store.hydration = store.hydration.filter((x) => x !== h);
+      audit(`Boisson supprimée : ${h.label ?? 'boisson'} (${h.ml} mL)`);
+      return null;
+    }
+    case 'drinks.setPresets': {
+      const clean = cmd.presets
+        .filter((p) => p.label.trim() && p.ml > 0)
+        .slice(0, 8)
+        .map((p) => ({ ...p, id: p.id || uid('drink'), label: p.label.trim().slice(0, 40), ml: clamp(Math.round(p.ml), 10, 5000) }));
+      if (!clean.length) throw new CommandError(400, 'Au moins une boisson est nécessaire');
+      profile.drinks = clean;
+      audit(`Boissons personnalisées : ${clean.map((d) => `${d.label} ${d.ml} mL`).join(', ')}`);
+      return clean;
+    }
+
+    // ── Ressenti & douleurs ──
+    case 'checkin.submit': {
+      const activity = cmd.activityId ? mine(store.activities, cmd.activityId, 'Séance') : undefined;
+      const c: CheckIn = {
+        id: uid('chk'),
+        operatorId,
+        date: toISODate(now),
+        at: now.toISOString(),
+        mood: cmd.mood,
+        pains: cmd.pains,
+        noPain: cmd.noPain ?? cmd.pains.length === 0,
+        activityId: activity?.id,
+        context: activity ? 'post_session' : 'morning',
+        addedBy: author,
+      };
+      store.checkins.push(c);
+      audit(`Ressenti noté${activity ? ` après « ${activity.label} »` : ''}${cmd.pains.length ? ` · ${cmd.pains.map((p) => `${ZONE_LABELS[p.zone]} ${p.intensity}/5`).join(', ')}` : ' · rien à signaler'}`);
+      return c;
+    }
+    case 'pain.add': {
+      if (!cmd.pains.length) throw new CommandError(400, 'Choisis au moins une zone');
+      const at = cmd.at ? new Date(cmd.at) : now;
+      const c: CheckIn = { id: uid('chk'), operatorId, date: toISODate(at), at: at.toISOString(), pains: cmd.pains, context: 'pain_entry', addedBy: author };
+      store.checkins.push(c);
+      const txt = cmd.pains.map((p) => `${ZONE_LABELS[p.zone]} ${p.intensity}/5`).join(', ');
+      audit(`Douleur ajoutée : ${txt}`);
+      if (actor.role === 'doc') docEvent(`Douleur ajoutée par le staff : ${txt}`, cmd.note);
+      else if (cmd.pains.some((p) => p.intensity >= 3))
+        store.events.push({ id: uid('evt'), operatorId, at: at.toISOString(), kind: 'note', title: `Douleur ${txt}`, detail: cmd.note, addedBy: author });
+      return c;
+    }
+    case 'checkin.update': {
+      const c = mine(store.checkins, cmd.id, 'Entrée');
+      c.edited = edit({ pains: c.pains, mood: c.mood }, c.edited);
+      c.pains = cmd.pains;
+      c.noPain = cmd.pains.length === 0 && c.context !== 'pain_entry';
+      if (cmd.mood !== undefined) c.mood = cmd.mood ?? undefined;
+      audit(`Douleurs modifiées (${c.date}) : ${cmd.pains.length ? cmd.pains.map((p) => `${ZONE_LABELS[p.zone]} ${p.intensity}/5`).join(', ') : 'aucune'}`);
+      return c;
+    }
+    case 'checkin.delete': {
+      const c = mine(store.checkins, cmd.id, 'Entrée');
+      store.checkins = store.checkins.filter((x) => x !== c);
+      audit(`Entrée de ressenti supprimée (${c.date})`);
+      return null;
+    }
+
+    // ── Sommeil ──
+    case 'sleep.update': {
+      const s = mine(store.sleeps, cmd.id, 'Nuit');
+      const start = new Date(cmd.start);
+      const end = new Date(cmd.end);
+      if (!(end > start) || end.getTime() - start.getTime() > 16 * 3_600_000) throw new CommandError(400, 'Horaires incohérents');
+      s.edited = edit({ start: s.start, end: s.end, totals: s.totals, wakeFeeling: s.wakeFeeling }, s.edited);
+      rescaleSleep(s, start, end);
+      if (cmd.wakeFeeling !== undefined) s.wakeFeeling = cmd.wakeFeeling ?? undefined;
+      audit(`${s.nap ? 'Sieste' : 'Nuit'} du ${s.date} corrigée : ${fmtTime(s.start)} → ${fmtTime(s.end)}`);
+      return s;
+    }
+    case 'sleep.add': {
+      const start = new Date(cmd.start);
+      const end = new Date(cmd.end);
+      if (!(end > start)) throw new CommandError(400, 'Horaires incohérents');
+      const min = Math.round((end.getTime() - start.getTime()) / 60_000);
+      const s: SleepSession = {
+        id: uid('slp'),
+        operatorId,
+        date: toISODate(end),
+        start: start.toISOString(),
+        end: end.toISOString(),
+        segments: [],
+        totals: { light: min, deep: 0, rem: 0, awake: 0 },
+        stagesUnknown: true,
+        nap: cmd.nap,
+        wakeFeeling: cmd.wakeFeeling,
+        origin: 'manual',
+        provider: 'manual',
+      };
+      if (!cmd.nap) store.sleeps = store.sleeps.filter((x) => !(x.operatorId === operatorId && x.date === s.date && !x.nap));
+      store.sleeps.push(s);
+      audit(`${cmd.nap ? 'Sieste' : 'Nuit'} ajoutée : ${fmtMin(min)}`);
+      return s;
+    }
+    case 'sleep.delete': {
+      const s = mine(store.sleeps, cmd.id, 'Nuit');
+      store.sleeps = store.sleeps.filter((x) => x !== s);
+      audit(`${s.nap ? 'Sieste' : 'Nuit'} du ${s.date} supprimée`);
+      return null;
+    }
+
+    // ── Séances & activité ──
+    case 'activity.add': {
+      const start = new Date(cmd.start);
+      const a: Activity = {
+        id: uid('act'),
+        operatorId,
+        date: toISODate(start),
+        start: start.toISOString(),
+        durationMin: clamp(Math.round(cmd.durationMin), 1, 600),
+        type: cmd.activityType,
+        label: cmd.label.trim() || 'Séance',
+        rpe: clamp(Math.round(cmd.rpe), 1, 10),
+        load: sessionLoad(cmd.durationMin, cmd.rpe),
+        provider: 'manual',
+        origin: 'manual',
+      };
+      store.activities.push(a);
+      audit(`Séance ajoutée : ${a.label}, ${a.durationMin} min, effort ${a.rpe}/10`);
+      return a;
+    }
+    case 'activity.update': {
+      const a = mine(store.activities, cmd.id, 'Séance');
+      a.edited = edit({ durationMin: a.durationMin, rpe: a.rpe, label: a.label, type: a.type, load: a.load }, a.edited);
+      const prevDur = a.durationMin;
+      if (cmd.durationMin !== undefined) a.durationMin = clamp(Math.round(cmd.durationMin), 1, 600);
+      if (cmd.label !== undefined) a.label = cmd.label.trim() || a.label;
+      if (cmd.activityType !== undefined) a.type = cmd.activityType;
+      if (cmd.rpe !== undefined) {
+        a.rpe = clamp(Math.round(cmd.rpe), 1, 10);
+        a.load = sessionLoad(a.durationMin, a.rpe);
+      } else a.load = round((a.load * a.durationMin) / Math.max(1, prevDur));
+      audit(`Séance corrigée : ${a.label}, ${a.durationMin} min${a.rpe ? `, effort ${a.rpe}/10` : ''}`);
+      return a;
+    }
+    case 'activity.delete': {
+      const a = mine(store.activities, cmd.id, 'Séance');
+      store.activities = store.activities.filter((x) => x !== a);
+      audit(`Séance supprimée : ${a.label} (${a.date})`);
+      return null;
+    }
+    case 'steps.update': {
+      let d = store.dailies.find((x) => x.operatorId === operatorId && x.date === cmd.date);
+      if (!d) {
+        d = { operatorId, date: cmd.date, provider: 'manual', origin: 'manual' };
+        store.dailies.push(d);
+      }
+      d.edited = edit({ steps: d.steps }, d.edited);
+      d.steps = clamp(Math.round(cmd.steps), 0, 100_000);
+      audit(`Pas du ${cmd.date} corrigés : ${d.steps.toLocaleString('fr-FR')}`);
+      return d;
+    }
+
+    // ── Nutrition ──
+    case 'meal.add': {
+      const at = cmd.at ? new Date(cmd.at) : now;
+      const items = cmd.items.filter((i) => !i.removed).map(toMealItem);
+      if (!items.length) throw new CommandError(400, 'Le repas est vide');
+      const meal: Meal = {
+        id: uid('meal'),
+        operatorId,
+        date: toISODate(at),
+        at: at.toISOString(),
+        label: cmd.label.trim() || mealLabelFor(at),
+        photo: { emoji: cmd.emoji ?? items[0].emoji, hue: 0 },
+        items,
+        origin: cmd.analyzer === 'database' ? 'manual' : 'estimated',
+        correctedByOperator: false,
+        source: cmd.source,
+        analyzer: cmd.analyzer,
+        addedBy: author,
+      };
+      store.meals.push(meal);
+      const kcal = Math.round(items.reduce((a, i) => a + i.base.kcal * i.portion, 0));
+      audit(`Repas ajouté (${cmd.source === 'photo' ? 'photo' : 'manuel'}) : ${meal.label}, ${kcal} kcal`);
+      docEvent(`Repas ajouté par le staff : ${meal.label}`);
+      return meal;
+    }
+    case 'meal.update': {
+      const m = mine(store.meals, cmd.id, 'Repas');
+      m.edited = edit({ label: m.label, items: m.items }, m.edited);
+      if (cmd.label) m.label = cmd.label.trim();
+      m.items = cmd.items.map(toMealItem);
+      m.correctedByOperator = true;
+      audit(`Repas corrigé : ${m.label} (${m.items.filter((i) => !i.removed).map((i) => `${i.name} ${Math.round((i.grams ?? 0) * i.portion)} g`).join(', ')})`);
+      return m;
+    }
+    case 'meal.delete': {
+      const m = mine(store.meals, cmd.id, 'Repas');
+      store.meals = store.meals.filter((x) => x !== m);
+      audit(`Repas supprimé : ${m.label} (${m.date})`);
+      return null;
+    }
+
+    // ── Réglages ──
+    case 'layout.set': {
+      const known = new Set(profile.layout.map((w) => w.id));
+      const clean = cmd.layout.filter((w) => known.has(w.id));
+      for (const w of profile.layout) if (!clean.some((c) => c.id === w.id)) clean.push(w);
+      profile.layout = clean;
+      audit('Modules du tableau de bord réorganisés');
+      return clean;
+    }
+    case 'consent.revoke': {
+      for (const c of store.consents) if (c.operatorId === operatorId && !c.revokedAt) c.revokedAt = now.toISOString();
+      audit('Partage avec le staff révoqué');
+      return null;
+    }
+
+    // ── Récupération, consignes, rendez-vous (Doc et opérateur) ──
+    case 'injury.add': {
+      const injury: Injury = {
+        id: uid('inj'),
+        operatorId,
+        zone: cmd.zone,
+        label: cmd.label.trim() || `Blessure ${ZONE_LABELS[cmd.zone].toLowerCase()}`,
+        severity: cmd.severity,
+        occurredOn: cmd.occurredOn,
+        addedBy: author,
+        status: 'active',
+      };
+      const plan = generateReturnPlan(injury, author, toISODate(now), now);
+      injury.returnPlanId = plan.id;
+      store.injuries.push(injury);
+      store.plans.push(plan);
+      store.calendar.push(...planCalendarItems(plan, toISODate(now)));
+      store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'injury_added', title: injury.label, detail: `Plan de retour généré : ${plan.phases.map((p) => p.name).join(' → ')}`, addedBy: author });
+      audit(`Blessure ajoutée : ${injury.label} (sévérité ${injury.severity}/3), Plan de retour généré`);
+      return { injury, plan };
+    }
+    case 'injury.resolve': {
+      const i = mine(store.injuries, cmd.id, 'Blessure');
+      i.status = 'resolved';
+      store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'injury_resolved', title: `Récupération terminée : ${i.label}`, addedBy: author });
+      audit(`Récupération clôturée : ${i.label}`);
+      return i;
+    }
+    case 'event.add': {
+      const title = cmd.title.trim().slice(0, 140);
+      if (!title) throw new CommandError(400, 'Texte vide');
+      store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: cmd.kind, title, detail: cmd.detail?.slice(0, 600), addedBy: author });
+      audit(`${cmd.kind === 'instruction' ? 'Consigne' : 'Note'} ajoutée : ${title}`);
+      return null;
+    }
+    case 'calendar.add': {
+      const start = new Date(cmd.start);
+      const item: CalendarItem = {
+        id: uid('cal'),
+        operatorId,
+        kind: cmd.kind,
+        title: cmd.title.trim() || (cmd.kind === 'checkup' ? 'Check-up' : cmd.kind === 'staff' ? 'Séance staff' : 'Entraînement'),
+        start: start.toISOString(),
+        end: new Date(start.getTime() + cmd.durationMin * 60_000).toISOString(),
+        location: cmd.location,
+        addedBy: author,
+        synced: true,
+      };
+      store.calendar.push(item);
+      if (cmd.kind !== 'training')
+        store.events.push({ id: uid('evt'), operatorId, at: now.toISOString(), kind: 'checkup', title: `${item.title} prévu le ${start.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} à ${fmtTime(item.start)}`, addedBy: author });
+      audit(`Rendez-vous ajouté : ${item.title}, ${start.toLocaleDateString('fr-FR')} ${fmtTime(item.start)}`);
+      return item;
+    }
+  }
 }
+
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+/** Charge d'une séance saisie : méthode sRPE (durée × effort), ramenée à l'échelle TRIMP. */
+export const sessionLoad = (durationMin: number, rpe: number) => round((durationMin * rpe) / 4);
+
+function mealLabelFor(d: Date) {
+  const h = d.getHours();
+  return h < 10.5 ? 'Petit-déj' : h < 15 ? 'Déjeuner' : h < 18.5 ? 'Collation' : 'Dîner';
+}
+
+function toMealItem(i: MealItemInput): MealItem {
+  return {
+    id: i.id ?? uid('item'),
+    name: i.name.trim().slice(0, 60) || 'Aliment',
+    emoji: i.emoji ?? '🍽️',
+    portion: 1,
+    grams: Math.max(0, Math.round(i.grams)),
+    base: { proteinG: round(i.proteinG, 1), carbsG: round(i.carbsG, 1), fatG: round(i.fatG, 1), kcal: Math.round(i.kcal) },
+    glycemicIndex: clamp(Math.round(i.glycemicIndex ?? 50), 0, 100),
+    confidence: 1,
+    removed: i.removed,
+  };
+}
+
+/** Recale une nuit sur de nouveaux horaires : phases et segments mis à l'échelle. */
+function rescaleSleep(s: SleepSession, start: Date, end: Date) {
+  const o0 = new Date(s.start).getTime();
+  const o1 = new Date(s.end).getTime();
+  const n0 = start.getTime();
+  const n1 = end.getTime();
+  const k = (n1 - n0) / Math.max(1, o1 - o0);
+  const map = (iso: string) => new Date(n0 + (new Date(iso).getTime() - o0) * k).toISOString();
+  s.segments = s.segments.map((g) => ({ ...g, start: map(g.start), end: map(g.end) }));
+  if (s.stagesUnknown) s.totals = { light: Math.round((n1 - n0) / 60_000), deep: 0, rem: 0, awake: 0 };
+  else s.totals = { deep: Math.round(s.totals.deep * k), light: Math.round(s.totals.light * k), rem: Math.round(s.totals.rem * k), awake: Math.round(s.totals.awake * k) };
+  s.start = start.toISOString();
+  s.end = end.toISOString();
+  s.date = toISODate(end);
+}
+
+/** Item d'un repas tel qu'affiché/édité côté client (grammes + macros pour ces grammes). */
+export function mealItemView(i: MealItem): MealItemInput {
+  return {
+    id: i.id,
+    name: i.name,
+    emoji: i.emoji,
+    grams: Math.round((i.grams ?? 100) * i.portion),
+    proteinG: round(i.base.proteinG * i.portion, 1),
+    carbsG: round(i.base.carbsG * i.portion, 1),
+    fatG: round(i.base.fatG * i.portion, 1),
+    kcal: Math.round(i.base.kcal * i.portion),
+    glycemicIndex: i.glycemicIndex,
+    removed: i.removed,
+  };
+}
+
+/** Met un aliment à l'échelle d'une nouvelle quantité (macros proportionnelles aux grammes). */
+export function scaleItem(i: MealItemInput, grams: number): MealItemInput {
+  const k = i.grams > 0 ? grams / i.grams : 1;
+  return { ...i, grams, proteinG: round(i.proteinG * k, 1), carbsG: round(i.carbsG * k, 1), fatG: round(i.fatG * k, 1), kcal: Math.round(i.kcal * k) };
+}
+
+// ───────────────────────── Lectures ─────────────────────────
 
 export function getScoreDetail(store: DataStore, operatorId: string, key: ScoreKey, now = new Date(), days = 30, date?: ISODate) {
   const ctx = buildContext(store, operatorId, now);
@@ -68,6 +490,66 @@ export function getScoreDetail(store: DataStore, operatorId: string, key: ScoreK
     history: hist.map((h) => ({ date: h.date, value: h.scores[key].value, confidence: h.scores[key].confidence.level })),
   };
 }
+
+export type HistoryKind = 'forme' | 'sommeil' | 'douleur' | 'nutrition';
+
+/** Historique modifiable de chaque onglet (14 jours par défaut, du plus récent au plus ancien). */
+export function getHistory(store: DataStore, operatorId: string, kind: HistoryKind, now = new Date(), days = 14) {
+  const today = toISODate(now);
+  const from = addDays(today, -(days - 1));
+  const inRange = (d: string) => d >= from && d <= today;
+  const byDesc = (a: { at?: string; start?: string }, b: { at?: string; start?: string }) => (b.at ?? b.start ?? '').localeCompare(a.at ?? a.start ?? '');
+  const dates = Array.from({ length: days }, (_, i) => addDays(today, -i));
+  switch (kind) {
+    case 'forme':
+      return {
+        kind,
+        days: dates.map((date) => {
+          const d = store.dailies.find((x) => x.operatorId === operatorId && x.date === date);
+          return {
+            date,
+            steps: d?.steps ?? null,
+            stepsEdited: !!d?.edited,
+            stepsOrigin: d?.origin ?? null,
+            activities: store.activities.filter((a) => a.operatorId === operatorId && a.date === date).sort(byDesc),
+          };
+        }),
+      };
+    case 'sommeil':
+      return { kind, sessions: store.sleeps.filter((s) => s.operatorId === operatorId && inRange(s.date)).sort(byDesc) };
+    case 'douleur':
+      return {
+        kind,
+        entries: store.checkins.filter((c) => c.operatorId === operatorId && inRange(c.date) && (c.pains.length > 0 || c.noPain || c.context === 'pain_entry')).sort(byDesc),
+        injuries: store.injuries.filter((i) => i.operatorId === operatorId),
+        activities: Object.fromEntries(store.activities.filter((a) => a.operatorId === operatorId && inRange(a.date)).map((a) => [a.id, a.label])),
+      };
+    case 'nutrition':
+      return {
+        kind,
+        days: dates.map((date) => ({
+          date,
+          meals: store.meals.filter((m) => m.operatorId === operatorId && m.date === date).sort(byDesc),
+          drinks: store.hydration.filter((h) => h.operatorId === operatorId && toISODate(new Date(h.at)) === date).sort(byDesc),
+        })),
+      };
+  }
+}
+
+/** Journal des actions : celles d'un acteur (« Mes actions ») ou celles qui concernent un opérateur. */
+export function getAudit(store: DataStore, filter: { actorId?: string; operatorId?: string }, limit = 100) {
+  return store.audit
+    .filter((a) => (!filter.actorId || a.actorId === filter.actorId) && (!filter.operatorId || a.operatorId === filter.operatorId))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, limit)
+    .map((a) => ({ ...a, actorName: actorName(store, a.actorId), operatorName: actorName(store, a.operatorId) }));
+}
+
+export const actorName = (store: DataStore, id: string) => {
+  const u = store.users.find((x) => x.id === id);
+  if (!u) return id;
+  return u.role === 'doc' ? `Dr ${u.lastName}` : `${u.firstName} ${u.lastName}`;
+};
 
 export const ZONE_LABELS: Record<BodyZone, string> = {
   head: 'Tête',
@@ -92,3 +574,16 @@ export const ZONE_LABELS: Record<BodyZone, string> = {
   ankle_l: 'Cheville gauche',
   ankle_r: 'Cheville droite',
 };
+
+export const ACTIVITY_LABELS: Record<Activity['type'], string> = {
+  run: 'Course',
+  strength: 'Renforcement',
+  bike: 'Vélo',
+  swim: 'Natation',
+  hike: 'Marche',
+  mobility: 'Mobilité',
+  combat: 'Combat',
+  other: 'Autre',
+};
+
+export { atTime };

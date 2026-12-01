@@ -13,3 +13,5 @@ export * from './dashboard';
 export * from './services';
 export * from './access';
 export * from './ics';
+export * from './alerts';
+export * from './meal-ai';

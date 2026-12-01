@@ -3,14 +3,21 @@
   "private": true,
   "version": "0.1.0",
   "description": "Prototype PWA de performance sportive pour opérateurs, avec suivi médical en arrière-plan",
-  "workspaces": ["packages/*", "apps/*"],
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
     "dev": "npm run dev --workspace @gix/api & npm run dev --workspace @gix/web",
     "dev:web": "npm run dev --workspace @gix/web",
     "dev:api": "npm run dev --workspace @gix/api",
     "build": "npm run build --workspace @gix/web",
     "build:demo": "npm run build:demo --workspace @gix/web",
-    "typecheck": "tsc -p packages/core && tsc -p apps/api && tsc -p apps/web",
+    "typecheck": "tsc -p packages/core && tsc -p packages/ai && tsc -p apps/api && tsc -p apps/web",
     "test": "npm test --workspace @gix/core"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
+    "zod": "^4.1.0"
   }
 }

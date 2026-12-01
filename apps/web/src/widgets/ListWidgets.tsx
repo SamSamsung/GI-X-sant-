@@ -1,7 +1,7 @@
-import { Award, CalendarCheck, Dumbbell, Flame, Footprints, Info, Link2, MessageSquare, Plus, Repeat, Target, Trophy, Watch } from 'lucide-react';
+import { Award, CalendarCheck, Dumbbell, Info, Link2, MessageSquare, Plus, Target, Watch } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { addDays, toISODate, type CalendarItem, type DashboardDTO, type EventKind } from '@gix/core';
-import { fmtInt, fmtTime, timeAgo } from '../lib/ui';
+import { fmtTime, timeAgo } from '../lib/ui';
 
 // ───────────────────────── Journal ─────────────────────────
 
@@ -12,7 +12,7 @@ const EVENT_ICON: Record<EventKind, typeof Info> = {
   plan_updated: Target,
   instruction: MessageSquare,
   checkup: CalendarCheck,
-  badge: Trophy,
+  badge: Award,
   device_paired: Watch,
   note: Info,
 };
@@ -150,50 +150,3 @@ export function CalendarWidget({ d, icsUrl }: { d: DashboardDTO; icsUrl: () => P
     </section>
   );
 }
-
-// ───────────────────────── Équipe ─────────────────────────
-
-type Metric = 'steps' | 'streak' | 'regularity';
-
-export function TeamWidget({ d }: { d: DashboardDTO }) {
-  const [m, setM] = useState<Metric>('steps');
-  const rows = [...d.team.rows].sort((a, b) => (m === 'steps' ? b.weekSteps - a.weekSteps : m === 'streak' ? b.streak - a.streak : b.regularity - a.regularity));
-  const ch = d.team.challenge;
-  return (
-    <section className="widget" aria-label="Mon équipe">
-      <div className="w-head">
-        <span className="w-title">Mon équipe</span>
-        <div className="seg" role="tablist">
-          <button role="tab" aria-selected={m === 'steps'} className={m === 'steps' ? 'on' : ''} onClick={() => setM('steps')} aria-label="Pas"><Footprints size={14} aria-hidden /></button>
-          <button role="tab" aria-selected={m === 'streak'} className={m === 'streak' ? 'on' : ''} onClick={() => setM('streak')} aria-label="Séries"><Flame size={14} aria-hidden /></button>
-          <button role="tab" aria-selected={m === 'regularity'} className={m === 'regularity' ? 'on' : ''} onClick={() => setM('regularity')} aria-label="Régularité"><Repeat size={14} aria-hidden /></button>
-        </div>
-      </div>
-      <div className="challenge">
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13 }}>
-          <strong>{ch.title}</strong>
-          <span className="w-sub">{ch.endsIn} j</span>
-        </div>
-        <div className="bar"><span style={{ width: `${Math.min(100, (100 * ch.progress) / ch.goal)}%` }} /></div>
-        <div className="w-sub" style={{ marginTop: 6 }}>{fmtInt(ch.progress)} / {fmtInt(ch.goal)} pas</div>
-      </div>
-      <ol className="lb">
-        {rows.map((r, i) => (
-          <li key={r.userId} className={r.isMe ? 'me' : ''}>
-            <span className="rk">{i + 1}</span>
-            <span className="avatar" aria-hidden>{r.callsign.slice(0, 2)}</span>
-            <span className="nm">
-              {r.callsign}
-              {r.isMe && <small>Toi</small>}
-            </span>
-            <span className="sc">
-              {m === 'steps' ? `${Math.round(r.weekSteps / 1000)}k` : m === 'streak' ? <>{r.streak}<span style={{ fontSize: 13 }}> j</span></> : <>{r.regularity}<span style={{ fontSize: 13 }}> %</span></>}
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="w-sub" style={{ margin: '8px 0 0' }}>{m === 'steps' ? 'Pas sur 7 jours' : m === 'streak' ? 'Série de jours actifs' : 'Jours actifs sur 4 semaines'} · données sport uniquement</p>
-    </section>
-  );
-}
-

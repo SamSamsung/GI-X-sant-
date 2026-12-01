@@ -1,41 +1,48 @@
 /**
- * API REST — rôles operator / doc / chief (v2), contrôle d'accès strict, journal des accès médecin.
- * Stockage en mémoire pour le prototype (données fictives régénérées au démarrage).
- * Production : PostgreSQL chiffré au repos (TDE + chiffrement applicatif des champs santé), TLS 1.3,
- * hébergeur certifié HDS en France. Voir docs/.
+ * API REST — rôles operator / doc / chief (v2), contrôle d'accès strict, journal des accès et des actions.
+ * Toutes les écritures passent par `dispatch` (même moteur que le mode démo hors-ligne) : le Doc et
+ * l'opérateur modifient les mêmes données, et chaque changement est tracé.
+ * Stockage en mémoire pour le prototype. Production : PostgreSQL chiffré, TLS 1.3, hébergeur HDS (France).
  */
 import cors from '@fastify/cors';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import {
-  addBottle,
   buildDashboard,
   buildDemoStore,
   canAccessOperator,
+  CommandError,
+  computeAlerts,
+  dispatch,
+  docOverview,
+  getAudit,
+  getHistory,
   getScoreDetail,
   ingest,
   SCORE_KEYS,
-  setLayout,
-  submitCheckIn,
   toICS,
   uid,
   type Actor,
+  type Command,
+  type HistoryKind,
   type Permission,
   type ScoreKey,
 } from '@gix/core';
+import { aiConfigured, handleAi } from '@gix/ai';
 import { issueToken, verifyToken } from './auth';
 import { RetryQueue } from './queue';
 
 const store = buildDemoStore(new Date());
-const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
+/** Révision des données : les clients la consultent pour se resynchroniser (Doc ↔ opérateur). */
+let revision = 1;
+const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 8 * 1024 * 1024 });
 await app.register(cors, { origin: true });
 
-// ── Webhooks fournisseurs → file avec reprise ──
 const queue = new RetryQueue((job) => {
   const { deviceId, summaryType, body } = job.payload as { deviceId: string; summaryType: string; body: unknown };
   ingest(store, deviceId, summaryType, body);
+  revision++;
 });
 
-// ── Authentification ──
 declare module 'fastify' {
   interface FastifyRequest {
     actor?: Actor;
@@ -61,9 +68,9 @@ function guard(req: FastifyRequest, reply: FastifyReply, operatorId: string, per
   return true;
 }
 
-app.get('/api/health', async () => ({ ok: true, mode: 'api', queue: queue.stats() }));
+app.get('/api/health', async () => ({ ok: true, mode: 'api', ai: aiConfigured(), queue: queue.stats() }));
+app.get('/api/revision', async () => ({ revision }));
 
-/** Connexion de démonstration : choix d'un profil. */
 app.get('/api/demo/users', async () => store.users.map((u) => ({ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, callsign: u.callsign })));
 app.post<{ Body: { userId: string } }>('/api/auth/demo', async (req, reply) => {
   const u = store.users.find((x) => x.id === req.body?.userId);
@@ -71,7 +78,6 @@ app.post<{ Body: { userId: string } }>('/api/auth/demo', async (req, reply) => {
   return { token: issueToken({ userId: u.id, role: u.role }), user: u };
 });
 
-// ── Opérateur ──
 type OpParams = { Params: { id: string } };
 
 app.get<OpParams>('/api/operators/:id/dashboard', async (req, reply) => {
@@ -79,42 +85,59 @@ app.get<OpParams>('/api/operators/:id/dashboard', async (req, reply) => {
   return buildDashboard(store, req.params.id, new Date());
 });
 
-app.get<{ Params: { id: string; key: string }; Querystring: { days?: string } }>('/api/operators/:id/scores/:key', async (req, reply) => {
+app.get<{ Params: { id: string; key: string } }>('/api/operators/:id/scores/:key', async (req, reply) => {
   if (!SCORE_KEYS.includes(req.params.key as ScoreKey)) return reply.code(404).send({ error: 'Score inconnu' });
   if (!guard(req, reply, req.params.id, 'score:read', `Consultation du score ${req.params.key}`)) return;
-  return getScoreDetail(store, req.params.id, req.params.key as ScoreKey, new Date(), Math.min(90, Number(req.query.days ?? 30)));
+  return getScoreDetail(store, req.params.id, req.params.key as ScoreKey, new Date());
 });
 
-app.post<OpParams & { Body: { count?: number } }>('/api/operators/:id/hydration', async (req, reply) => {
-  if (!guard(req, reply, req.params.id, 'hydration:write', 'Ajout hydratation')) return;
-  addBottle(store, req.params.id, new Date(), req.body?.count ?? 1);
-  return buildDashboard(store, req.params.id).intake.hydration;
+app.get<{ Params: { id: string; kind: string } }>('/api/operators/:id/history/:kind', async (req, reply) => {
+  if (!['forme', 'sommeil', 'douleur', 'nutrition'].includes(req.params.kind)) return reply.code(404).send({ error: 'Historique inconnu' });
+  if (!guard(req, reply, req.params.id, 'score:read', `Consultation de l'historique ${req.params.kind}`)) return;
+  return getHistory(store, req.params.id, req.params.kind as HistoryKind, new Date());
 });
 
-app.post<OpParams & { Body: Parameters<typeof submitCheckIn>[2] }>('/api/operators/:id/checkins', async (req, reply) => {
-  if (!guard(req, reply, req.params.id, 'checkin:write', 'Check-in')) return;
-  return submitCheckIn(store, req.params.id, req.body);
+/** Toutes les écritures (opérateur et Doc). */
+app.post<OpParams & { Body: { command: Command } }>('/api/operators/:id/commands', async (req, reply) => {
+  if (!req.actor) return reply.code(401).send({ error: 'Authentification requise' });
+  try {
+    const result = dispatch(store, req.actor, req.params.id, req.body.command, new Date());
+    revision++;
+    return { ok: true, result, revision };
+  } catch (e) {
+    if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
+    throw e;
+  }
 });
 
-app.put<OpParams & { Body: { layout: Parameters<typeof setLayout>[2] } }>('/api/operators/:id/layout', async (req, reply) => {
-  if (!guard(req, reply, req.params.id, 'layout:write', 'Réglage des modules')) return;
-  return setLayout(store, req.params.id, req.body.layout);
+/** Journal : mes propres actions. */
+app.get('/api/me/audit', async (req, reply) => {
+  if (!req.actor) return reply.code(401).send({ error: 'Authentification requise' });
+  return getAudit(store, { actorId: req.actor.userId });
 });
 
-/** Flux ICS privé (abonnement Google / Apple / Outlook). */
+/** Journal : tout ce qui a été fait sur les données d'un opérateur (par lui ou par le staff). */
+app.get<OpParams>('/api/operators/:id/audit', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'accesslog:read', 'Lecture du journal')) return;
+  return getAudit(store, { operatorId: req.params.id });
+});
+
+app.get<OpParams>('/api/operators/:id/access-log', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'accesslog:read', 'Lecture du journal des accès')) return;
+  return store.accessLog.filter((l) => l.operatorId === req.params.id).sort((a, b) => b.at.localeCompare(a.at));
+});
+
+app.get<OpParams>('/api/operators/:id/alerts', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'alerts:read', 'Consultation des alertes')) return;
+  return computeAlerts(store, req.params.id, new Date());
+});
+
 app.get<OpParams>('/api/operators/:id/calendar.ics', async (req, reply) => {
   if (!guard(req, reply, req.params.id, 'dashboard:read', 'Synchronisation calendrier')) return;
   reply.header('content-type', 'text/calendar; charset=utf-8');
   return toICS(store.calendar.filter((c) => c.operatorId === req.params.id));
 });
 
-/** Journal des accès du médecin, consultable par l'opérateur (transparence RGPD). */
-app.get<OpParams>('/api/operators/:id/access-log', async (req, reply) => {
-  if (!guard(req, reply, req.params.id, 'accesslog:read', 'Lecture du journal')) return;
-  return store.accessLog.filter((l) => l.operatorId === req.params.id).sort((a, b) => b.at.localeCompare(a.at));
-});
-
-/** Droit d'accès / portabilité : export complet JSON. */
 app.get<OpParams>('/api/operators/:id/export', async (req, reply) => {
   if (!guard(req, reply, req.params.id, 'export:read', 'Export des données')) return;
   const id = req.params.id;
@@ -123,42 +146,32 @@ app.get<OpParams>('/api/operators/:id/export', async (req, reply) => {
   return {
     exportedAt: new Date().toISOString(),
     profile: store.profiles.find((p) => p.userId === id),
-    consents: mine(store.consents),
-    devices: mine(store.devices),
-    sleeps: mine(store.sleeps),
-    dailies: mine(store.dailies),
-    activities: mine(store.activities),
-    glucose: mine(store.glucose),
-    meals: mine(store.meals),
-    hydration: mine(store.hydration),
-    checkins: mine(store.checkins),
-    injuries: mine(store.injuries),
-    plans: mine(store.plans),
-    completions: mine(store.completions),
-    events: mine(store.events),
-    calendar: mine(store.calendar),
-    accessLog: mine(store.accessLog),
+    ...Object.fromEntries((['consents', 'devices', 'sleeps', 'dailies', 'activities', 'meals', 'hydration', 'checkins', 'injuries', 'plans', 'completions', 'events', 'calendar', 'accessLog', 'audit'] as const).map((k) => [k, mine(store[k] as Array<{ operatorId: string }>)])),
   };
 });
 
-/** Révocation du consentement : le médecin perd l'accès immédiatement. */
-app.post<OpParams>('/api/operators/:id/consent/revoke', async (req, reply) => {
-  if (!guard(req, reply, req.params.id, 'consent:write', 'Révocation du consentement')) return;
-  for (const c of store.consents) if (c.operatorId === req.params.id && !c.revokedAt) c.revokedAt = new Date().toISOString();
-  return { revoked: true };
+// ── Espace Doc ──
+app.get('/api/doc/overview', async (req, reply) => {
+  if (req.actor?.role !== 'doc') return reply.code(403).send({ error: 'Réservé au staff santé' });
+  return docOverview(store, req.actor.userId, new Date());
 });
 
-// ── Webhooks fournisseurs ──
-app.post<{ Params: { provider: string; summaryType: string }; Body: unknown; Querystring: { deviceId: string } }>(
-  '/api/webhooks/:provider/:summaryType',
-  async (req, reply) => {
-    // Production : vérification de signature / IP Garmin, puis résolution userAccessToken → device.
-    const jobId = queue.push(`${req.params.provider}:${req.params.summaryType}`, { deviceId: req.query.deviceId, summaryType: req.params.summaryType, body: req.body });
-    return reply.code(200).send({ accepted: jobId });
-  },
-);
+// ── Agent IA repas (API Claude) ──
+for (const step of ['recognize', 'nutrition'] as const) {
+  app.post(`/api/ai/${step}`, async (req, reply) => {
+    if (!req.actor) return reply.code(401).send({ error: 'Authentification requise' });
+    const out = await handleAi(step, req.body);
+    return reply.code(out.status).send(out.json);
+  });
+}
 
-// ── Chef (v2) : endpoints réservés, non implémentés ──
+// ── Webhooks fournisseurs ──
+app.post<{ Params: { provider: string; summaryType: string }; Body: unknown; Querystring: { deviceId: string } }>('/api/webhooks/:provider/:summaryType', async (req, reply) => {
+  const jobId = queue.push(`${req.params.provider}:${req.params.summaryType}`, { deviceId: req.query.deviceId, summaryType: req.params.summaryType, body: req.body });
+  return reply.code(200).send({ accepted: jobId });
+});
+
+// ── Chef (v2) : réservé, non implémenté ──
 app.get('/api/chief/teams/:teamId/trends', async (req, reply) => {
   if (req.actor?.role !== 'chief') return reply.code(403).send({ error: 'Réservé au rôle chef' });
   return reply.code(501).send({ error: 'Prévu en v2 : tendances agrégées (groupes ≥ 5), jamais de détail individuel' });

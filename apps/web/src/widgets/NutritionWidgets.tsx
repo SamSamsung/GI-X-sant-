@@ -72,7 +72,7 @@ export function IntakeWidget({ d, bump }: { d: DashboardDTO; bump: boolean }) {
         )}
       </p>
       <p className="w-sub" style={{ margin: '8px 0 0' }}>
-        {h.bottles} gourde{h.bottles > 1 ? 's' : ''} de {h.bottleMl} mL · trait noir = objectif à cette heure-ci · « +1 gourde » et « Photo repas » sont sous ton pouce
+        {h.drinks} boisson{h.drinks > 1 ? 's' : ''}{h.electrolytes ? ` dont ${h.electrolytes} avec électrolytes` : ''} · trait noir = objectif à cette heure-ci · « + Boisson » et « Photo repas » sont sous ton pouce
       </p>
     </section>
   );

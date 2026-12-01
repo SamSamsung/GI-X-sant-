@@ -7,15 +7,44 @@ import { ScoreRing } from '../components/ScoreRing';
 import { originLabel, Source } from '../components/Source';
 import type { Api, ScoreDetail as Detail } from '../lib/api';
 import { C, SCORE_STOPS, scoreColor, scoreZone } from '../lib/theme';
+import { HistoryDouleur, HistoryForme, HistoryNutrition, HistorySommeil } from './History';
 
 /** Détail d'un score : 30 jours, facteurs qui font monter/baisser, explication simple. Les notes suivent le dégradé vert → jaune → orange → rouge. */
-export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: string; scoreKey: ScoreKey; onBack: () => void }) {
+export function ScoreDetail({
+  api,
+  opId,
+  scoreKey,
+  onBack,
+  rev,
+  onChanged,
+  onAddMeal,
+  onAddDrink,
+  backLabel = 'Tableau de bord',
+  embedded,
+}: {
+  api: Api;
+  opId: string;
+  scoreKey: ScoreKey;
+  onBack: () => void;
+  rev: number;
+  onChanged: () => void;
+  onAddMeal?: () => void;
+  onAddDrink?: () => void;
+  backLabel?: string;
+  embedded?: boolean;
+}) {
   const [d, setD] = useState<Detail | null>(null);
+  const [local, setLocal] = useState(0);
   useEffect(() => {
     api.score(opId, scoreKey).then(setD);
-  }, [api, opId, scoreKey]);
+  }, [api, opId, scoreKey, rev, local]);
+  const changed = () => {
+    setLocal((x) => x + 1);
+    onChanged();
+  };
+  const histProps = { api, opId, rev: rev + local, onChanged: changed, onAddMeal, onAddDrink };
 
-  if (!d) return <div className="screen sub" />;
+  if (!d) return <div className={embedded ? '' : 'screen sub'} />;
   const t = d.today;
   const data = d.history.map((h) => ({ date: h.date, v: h.value, label: new Date(`${h.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) }));
   const vals = d.history.map((h) => h.value).filter((v): v is number => v !== null);
@@ -24,11 +53,11 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
   const maxImpact = Math.max(10, ...factors.map((f) => Math.abs(f.impact)));
 
   return (
-    <div className="screen sub">
-      <div className="page">
-        <button className="back" onClick={onBack}>
-          <ChevronLeft size={20} aria-hidden /> Tableau de bord
-        </button>
+    <div className={embedded ? '' : 'screen sub'}>
+      <div className={embedded ? '' : 'page'}>
+        {!embedded && <button className="back" onClick={onBack}>
+          <ChevronLeft size={20} aria-hidden /> {backLabel}
+        </button>}
         <h1 className="screen-title">{d.meta.label}</h1>
 
         <div className="card" style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
@@ -122,6 +151,11 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
             Barre verte = fait monter le score, barre rouge = le fait baisser. Icônes : {originLabel('auto')}, {originLabel('estimated')}, {originLabel('manual')}.
           </p>
         </div>
+
+        {scoreKey === 'forme' && <HistoryForme {...histProps} />}
+        {scoreKey === 'sommeil' && <HistorySommeil {...histProps} />}
+        {scoreKey === 'douleur' && <HistoryDouleur {...histProps} />}
+        {scoreKey === 'nutrition' && <HistoryNutrition {...histProps} />}
 
         <div className="card">
           <strong className="card-title">Comment c'est calculé</strong>

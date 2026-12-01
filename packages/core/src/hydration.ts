@@ -1,7 +1,7 @@
 /**
  * Hydratation : on ne demande JAMAIS un chiffre à l'opérateur.
  * Besoin estimé automatiquement (poids, activité, température, sudation estimée)
- * + bouton « +1 gourde » (contenance réglée une seule fois).
+ * + bouton « + Boisson » avec des boissons personnalisables (Ma gourde 1 L, un verre…).
  */
 import type { OpContext } from './context';
 import type { ISODate } from './types';
@@ -14,8 +14,9 @@ export interface HydrationEstimate {
   /** Part à boire (~80 % du besoin, le reste vient des aliments). */
   drinkTargetMl: number;
   drunkMl: number;
-  bottles: number;
-  bottleMl: number;
+  /** Nombre de boissons notées aujourd'hui, dont avec électrolytes. */
+  drinks: number;
+  electrolytes: number;
   /** Sudation estimée liée à l'activité et à la chaleur. */
   sweatMl: number;
   ambientTempC?: number;
@@ -41,8 +42,8 @@ export function estimateHydration(ctx: OpContext, date: ISODate): HydrationEstim
     needMl,
     drinkTargetMl: round((needMl * 0.8) / 50) * 50,
     drunkMl,
-    bottles: round(drunkMl / profile.bottleMl, 1),
-    bottleMl: profile.bottleMl,
+    drinks: logs.length,
+    electrolytes: logs.filter((l) => l.electrolytes).length,
     sweatMl,
     ambientTempC: temp,
     hot: (temp ?? 0) >= 27,

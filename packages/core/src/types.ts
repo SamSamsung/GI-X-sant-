@@ -73,8 +73,7 @@ export type WidgetId =
   | 'protein'
   | 'intake'
   | 'events'
-  | 'calendar'
-  | 'team';
+  | 'calendar';
 
 export interface WidgetPref {
   id: WidgetId;
@@ -88,10 +87,26 @@ export interface OperatorProfile {
   heightCm: number;
   birthYear: number;
   targets: { proteinG: number; carbsG: number; fatG: number; kcal: number; sleepMin: number; steps: number };
-  bottleMl: number; // contenance de la gourde, réglée une seule fois
+  /** Boissons rapides, personnalisables (nom, contenance, électrolytes). */
+  drinks: DrinkPreset[];
   layout: WidgetPref[];
   notifications: { maxPerDay: number; enabled: boolean };
   onboardedAt: ISODateTime | null;
+}
+
+export interface DrinkPreset {
+  id: string;
+  label: string; // ex. « Ma gourde »
+  ml: number; // ex. 1000
+  electrolytes: boolean;
+  icon: 'bottle' | 'glass' | 'electrolytes' | 'cup';
+}
+
+/** Trace de correction : la valeur d'origine (montre / IA) est conservée pour l'audit. */
+export interface EditInfo {
+  by: Author;
+  at: ISODateTime;
+  original: Record<string, unknown>;
 }
 
 export interface Consent {
@@ -130,6 +145,9 @@ export interface SleepSession {
   /** Ressenti du réveil, facultatif (1 = HS, 5 = au top). */
   wakeFeeling?: 1 | 2 | 3 | 4 | 5;
   nap?: boolean;
+  /** Saisie manuelle sans détail des phases : la composante « phases » est alors inconnue. */
+  stagesUnknown?: boolean;
+  edited?: EditInfo;
 }
 
 export interface DailyMetrics {
@@ -148,6 +166,7 @@ export interface DailyMetrics {
   provider: ProviderId;
   deviceId?: string;
   origin: DataOrigin;
+  edited?: EditInfo;
 }
 
 export interface Activity {
@@ -161,8 +180,11 @@ export interface Activity {
   avgHr?: number;
   kcal?: number;
   load: number;
+  /** Effort ressenti 1-10 (saisie ou correction). */
+  rpe?: number;
   provider: ProviderId;
   origin: DataOrigin;
+  edited?: EditInfo;
 }
 
 export interface GlucoseSample {
@@ -195,6 +217,8 @@ export interface MealItem {
   base: Macros; // pour portion = 1
   glycemicIndex: number; // 0-100
   confidence: number; // 0-1 (sortie du modèle de vision)
+  /** Quantité en grammes (ou mL) pour portion = 1, quand elle est connue. */
+  grams?: number;
   removed?: boolean;
 }
 
@@ -208,6 +232,12 @@ export interface Meal {
   items: MealItem[];
   origin: DataOrigin; // 'estimated' (IA) – corrigé par l'opérateur reste 'estimated'
   correctedByOperator: boolean;
+  /** Comment le repas a été ajouté. */
+  source?: 'photo' | 'manual' | 'seed';
+  /** Moteur d'analyse : API Claude ou simulation (démo sans clé). */
+  analyzer?: 'claude' | 'mock' | 'database';
+  addedBy?: Author;
+  edited?: EditInfo;
 }
 
 export interface HydrationLog {
@@ -216,6 +246,10 @@ export interface HydrationLog {
   at: ISODateTime;
   ml: number;
   origin: DataOrigin;
+  label?: string;
+  presetId?: string;
+  electrolytes?: boolean;
+  edited?: EditInfo;
 }
 
 // ───────────────────────── Ressenti & douleurs ─────────────────────────
@@ -257,6 +291,11 @@ export interface CheckIn {
   pains: PainReport[];
   /** L'opérateur a explicitement indiqué « aucune douleur ». */
   noPain?: boolean;
+  /** Ressenti après une séance précise. */
+  activityId?: string;
+  context?: 'post_session' | 'pain_entry' | 'morning';
+  addedBy?: Author;
+  edited?: EditInfo;
 }
 
 // ───────────────────────── Récupération (blessures) ─────────────────────────
@@ -370,6 +409,17 @@ export interface Alert {
   detail: string;
   since: ISODateTime;
   acknowledgedAt?: ISODateTime;
+}
+
+/** Journal des actions : chaque création / modification / suppression, par qui, sur quoi. */
+export interface AuditEntry {
+  id: string;
+  operatorId: string; // opérateur concerné
+  actorId: string;
+  actorRole: Role;
+  action: string; // identifiant technique, ex. « meal.update »
+  summary: string; // phrase lisible, ex. « Repas modifié : Déjeuner »
+  at: ISODateTime;
 }
 
 /** Journal des accès du médecin, consultable par l'opérateur. */

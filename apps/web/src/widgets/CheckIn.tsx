@@ -1,10 +1,9 @@
 import { Check, X } from 'lucide-react';
-import { useState } from 'react';
-import { ZONE_LABELS, type BodyZone, type DashboardDTO } from '@gix/core';
+import { useEffect, useState } from 'react';
+import { ACTIVITY_LABELS, ZONE_LABELS, type BodyZone, type DashboardDTO, type PainReport } from '@gix/core';
 import { BodyMap } from '../components/BodyMap';
 import { Sheet } from '../components/Sheet';
-import type { CheckInInput } from '../lib/api';
-import { haptic } from '../lib/ui';
+import { fmtTime, haptic } from '../lib/ui';
 
 export const MOODS = [
   { v: 1, e: '😫', l: 'HS' },
@@ -14,26 +13,23 @@ export const MOODS = [
   { v: 5, e: '😄', l: 'Au top' },
 ] as const;
 
-type Mood = 1 | 2 | 3 | 4 | 5;
+export type Mood = 1 | 2 | 3 | 4 | 5;
 
-/** Carte facultative du matin. Un tap sur un emoji ouvre l'étape « Une douleur ? ». */
+/**
+ * « Comment tu te sens ? » : apparaît dès qu'une séance est terminée (montre ou saisie),
+ * tant que le ressenti n'est pas noté, pendant 12 h au maximum. Sans séance, la carte n'apparaît pas.
+ */
 export function CheckInCard({ d, onStart }: { d: DashboardDTO; onStart: (m: Mood) => void }) {
-  if (d.checkin.doneToday) {
-    return (
-      <section className="widget" aria-label="Check-in du matin">
-        <div className="checkin-done">
-          <span className="ok-dot"><Check size={16} aria-hidden /></span>
-          Check-in fait. Tes scores en tiennent compte.
-        </div>
-      </section>
-    );
-  }
+  const s = d.pendingSession;
+  if (!s) return null;
   return (
-    <section className="widget" aria-label="Check-in du matin, facultatif">
+    <section className="widget" aria-label="Ressenti après la séance">
       <div className="w-head">
-        <span className="w-title">Comment tu te sens ?</span>
-        <span className="w-sub">Facultatif · 10 s</span>
+        <span className="w-title">Comment tu te sens après ta séance ?</span>
       </div>
+      <p className="w-sub" style={{ margin: '-6px 0 10px' }}>
+        {s.label} · {ACTIVITY_LABELS[s.type as keyof typeof ACTIVITY_LABELS] ?? 'Séance'} · {s.durationMin} min · terminée à {fmtTime(s.endedAt)}
+      </p>
       <div className="moods">
         {MOODS.map((m) => (
           <button key={m.v} className="mood" onClick={() => { haptic(10); onStart(m.v); }} aria-label={m.l}>
@@ -45,44 +41,66 @@ export function CheckInCard({ d, onStart }: { d: DashboardDTO; onStart: (m: Mood
   );
 }
 
-export function CheckInSheet({ mood, onClose, onSubmit }: { mood: Mood | null; onClose: () => void; onSubmit: (input: CheckInInput) => Promise<void> }) {
-  const [pains, setPains] = useState<Partial<Record<BodyZone, 1 | 2 | 3 | 4 | 5>>>({});
-  const [active, setActive] = useState<BodyZone | null>(null);
-  const [m, setM] = useState<Mood | null>(mood);
-  const [busy, setBusy] = useState(false);
-  if (mood !== null && m === null) setM(mood);
+type Pains = Partial<Record<BodyZone, PainReport['intensity']>>;
 
+/**
+ * Sélecteur de douleurs (silhouette + intensité 1-5).
+ * Mode « check-in » : propose aussi « Rien à signaler ». Mode « douleur » : ajout depuis l'onglet Douleur.
+ */
+export function PainSheet({
+  open,
+  title,
+  lead,
+  mood,
+  initial,
+  allowNone,
+  submitLabel = 'Valider',
+  onClose,
+  onSubmit,
+  onDelete,
+}: {
+  onDelete?: () => Promise<void>;
+  open: boolean;
+  title: string;
+  lead: string;
+  mood?: Mood | null;
+  initial?: PainReport[];
+  allowNone?: boolean;
+  submitLabel?: string;
+  onClose: () => void;
+  onSubmit: (pains: PainReport[], noPain: boolean) => Promise<void>;
+}) {
+  const [pains, setPains] = useState<Pains>({});
+  const [active, setActive] = useState<BodyZone | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setPains(Object.fromEntries((initial ?? []).map((p) => [p.zone, p.intensity])));
+    setActive(null);
+  }, [open, initial]);
+
+  const list = Object.entries(pains) as Array<[BodyZone, PainReport['intensity']]>;
   const submit = async (noPain: boolean) => {
     setBusy(true);
     haptic([12, 40, 18]);
-    await onSubmit({
-      mood: m ?? undefined,
-      pains: noPain ? [] : (Object.entries(pains) as Array<[BodyZone, 1 | 2 | 3 | 4 | 5]>).map(([zone, intensity]) => ({ zone, intensity })),
-      noPain,
-    });
-    setBusy(false);
-    setPains({});
-    setActive(null);
-    setM(null);
+    try {
+      await onSubmit(noPain ? [] : list.map(([zone, intensity]) => ({ zone, intensity })), noPain);
+    } finally {
+      setBusy(false);
+    }
   };
-  const close = () => {
-    setPains({});
-    setActive(null);
-    setM(null);
-    onClose();
-  };
-  const list = Object.entries(pains) as Array<[BodyZone, number]>;
 
   return (
-    <Sheet open={mood !== null} onClose={close} label="Check-in">
+    <Sheet open={open} onClose={onClose} label={title}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2>Une douleur ?</h2>
-        <span style={{ fontSize: 28 }} aria-label={`Humeur : ${MOODS.find((x) => x.v === m)?.l ?? ''}`}>{MOODS.find((x) => x.v === m)?.e}</span>
+        <h2>{title}</h2>
+        {mood && <span style={{ fontSize: 28 }} aria-label={`Humeur : ${MOODS.find((x) => x.v === mood)?.l ?? ''}`}>{MOODS.find((x) => x.v === mood)?.e}</span>}
       </div>
-      <p className="lead">Touche une zone puis choisis l'intensité. Sinon, valide directement.</p>
-      <button className="btn primary" disabled={busy} onClick={() => submit(true)} style={{ marginBottom: 14 }}>
-        <Check size={18} aria-hidden /> Non, rien à signaler
-      </button>
+      <p className="lead">{lead}</p>
+      {allowNone && (
+        <button className="btn primary" disabled={busy} onClick={() => submit(true)} style={{ marginBottom: 14 }}>
+          <Check size={18} aria-hidden /> Rien à signaler
+        </button>
+      )}
       <div className="body-wrap">
         <BodyMap selected={pains} active={active} onTap={(z) => { haptic(6); setActive(z); }} labels={ZONE_LABELS} />
         <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
@@ -97,7 +115,7 @@ export function CheckInSheet({ mood, onClose, onSubmit }: { mood: Mood | null; o
         <>
           <p style={{ margin: '14px 0 0', fontWeight: 600 }}>{ZONE_LABELS[active]} · intensité</p>
           <div className="intensity" role="radiogroup" aria-label={`Intensité ${ZONE_LABELS[active]}`}>
-            {[1, 2, 3, 4, 5].map((i) => (
+            {([1, 2, 3, 4, 5] as const).map((i) => (
               <button
                 key={i}
                 role="radio"
@@ -105,7 +123,7 @@ export function CheckInSheet({ mood, onClose, onSubmit }: { mood: Mood | null; o
                 className={pains[active] === i ? 'sel' : ''}
                 onClick={() => {
                   haptic(8);
-                  setPains({ ...pains, [active]: i as 1 | 2 | 3 | 4 | 5 });
+                  setPains({ ...pains, [active]: i });
                   setActive(null);
                 }}
               >
@@ -116,21 +134,34 @@ export function CheckInSheet({ mood, onClose, onSubmit }: { mood: Mood | null; o
         </>
       )}
       {list.length > 0 && (
-        <>
-          <div className="pain-list" style={{ marginTop: 12 }}>
-            {list.map(([z, i]) => (
-              <span key={z} className="pain-chip">
-                {ZONE_LABELS[z]} · {i}/5
-                <button aria-label={`Retirer ${ZONE_LABELS[z]}`} onClick={() => { const p = { ...pains }; delete p[z]; setPains(p); }} style={{ minHeight: 24, minWidth: 24 }}>
-                  <X size={14} aria-hidden />
-                </button>
-              </span>
-            ))}
-          </div>
-          <button className="btn primary" disabled={busy} onClick={() => submit(false)}>
-            Valider le check-in
-          </button>
-        </>
+        <div className="pain-list" style={{ marginTop: 12 }}>
+          {list.map(([z, i]) => (
+            <span key={z} className="pain-chip">
+              {ZONE_LABELS[z]} · {i}/5
+              <button
+                aria-label={`Retirer ${ZONE_LABELS[z]}`}
+                onClick={() => {
+                  const p = { ...pains };
+                  delete p[z];
+                  setPains(p);
+                }}
+                style={{ minHeight: 24, minWidth: 24 }}
+              >
+                <X size={14} aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {(list.length > 0 || !allowNone) && (
+        <button className="btn primary" disabled={busy || (!allowNone && list.length === 0 && !(initial && initial.length))} onClick={() => submit(false)}>
+          {submitLabel}
+        </button>
+      )}
+      {onDelete && (
+        <button className="btn danger" style={{ width: '100%', marginTop: 10 }} disabled={busy} onClick={onDelete}>
+          Supprimer cette entrée
+        </button>
       )}
     </Sheet>
   );

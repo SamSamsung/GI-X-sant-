@@ -113,9 +113,11 @@ export function scoreSommeil(ctx: OpContext, date: ISODate): ScoreResult {
     duration = asleep >= need ? 100 : 100 - ((need - asleep) / need) * 140;
     const deepPct = s.totals.deep / Math.max(1, asleep);
     const remPct = s.totals.rem / Math.max(1, asleep);
-    phases = 50 * Math.min(1, deepPct / 0.18) + 50 * Math.min(1, remPct / 0.22);
-    const eff = asleep / (asleep + s.totals.awake);
-    efficiency = ((eff - 0.75) / 0.2) * 100;
+    if (!s.stagesUnknown) {
+      phases = 50 * Math.min(1, deepPct / 0.18) + 50 * Math.min(1, remPct / 0.22);
+      const eff = asleep / (asleep + s.totals.awake);
+      efficiency = ((eff - 0.75) / 0.2) * 100;
+    }
   }
   // Régularité : écart-type de l'heure de coucher sur 7 nuits.
   const bedtimes: number[] = [];
@@ -133,7 +135,7 @@ export function scoreSommeil(ctx: OpContext, date: ISODate): ScoreResult {
   const asleepMin = s ? s.totals.deep + s.totals.light + s.totals.rem : 0;
   const components: Component[] = [
     { id: 'duration', label: 'Durée', weight: 35, value: duration, origin: 'auto', hint: s ? `${Math.floor(asleepMin / 60)} h ${String(asleepMin % 60).padStart(2, '0')} pour un besoin de ${Math.round(need / 60)} h` : 'Nuit non reçue' },
-    { id: 'phases', label: 'Profond & paradoxal', weight: 25, value: phases, origin: 'auto', hint: s ? `Profond ${s.totals.deep} min · paradoxal ${s.totals.rem} min` : '—' },
+    { id: 'phases', label: 'Profond & paradoxal', weight: 25, value: phases, origin: 'auto', hint: s?.stagesUnknown ? 'Phases inconnues (saisie manuelle)' : s ? `Profond ${s.totals.deep} min · paradoxal ${s.totals.rem} min` : '—' },
     { id: 'efficiency', label: 'Continuité', weight: 15, value: efficiency, origin: 'auto', hint: s ? `${s.totals.awake} min éveillé pendant la nuit` : '—' },
     { id: 'regularity', label: 'Régularité', weight: 15, value: regularity, origin: 'auto', hint: bedtimes.length >= 3 ? `Coucher à ±${Math.round(sd(bedtimes))} min sur 7 nuits` : 'Pas assez de nuits' },
     { id: 'feeling', label: 'Ressenti au réveil', weight: 10, value: feeling, origin: 'manual', hint: s?.wakeFeeling ? 'Donné au check-in' : 'Facultatif, ajoute-le au check-in' },
@@ -206,6 +208,8 @@ export function scoreDouleur(ctx: OpContext, date: ISODate): ScoreResult {
   const byZone = new Map<string, { intensity: number; age: number }>();
   for (const c of recent) {
     for (const p of c.pains) if (!byZone.has(p.zone)) byZone.set(p.zone, { intensity: p.intensity, age: daysBetween(c.date, date) });
+    // « Rien à signaler » efface les douleurs déclarées avant
+    if (c.noPain) break;
   }
   let declared: number | null = null;
   if (lastCheckin) {
@@ -279,7 +283,7 @@ export function scoreNutrition(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'protein', label: 'Protéines', weight: 30, value: proteinS, origin: 'estimated', hint: hasMeals ? `${Math.round(tot.proteinG)} g sur ${t.proteinG} g` : 'Aucun repas photographié' },
     { id: 'kcal', label: 'Énergie', weight: 20, value: kcalS, origin: 'estimated', hint: hasMeals ? `${Math.round(tot.kcal)} kcal sur ${t.kcal}` : '—' },
     { id: 'macros', label: 'Équilibre glucides / lipides', weight: 20, value: macroS, origin: 'estimated', hint: hasMeals ? `G ${Math.round(tot.carbsG)} g · L ${Math.round(tot.fatG)} g` : '—' },
-    { id: 'hydration', label: 'Hydratation', weight: 30, value: hydS, origin: 'estimated', hint: hyd.drunkMl ? `${hyd.bottles} gourde${hyd.bottles > 1 ? 's' : ''} · besoin estimé ${(hyd.needMl / 1000).toFixed(1).replace('.', ',')} L` : 'Aucune gourde notée' },
+    { id: 'hydration', label: 'Hydratation', weight: 30, value: hydS, origin: 'estimated', hint: hyd.drunkMl ? `${(hyd.drunkMl / 1000).toFixed(1).replace('.', ',')} L bu · besoin estimé ${(hyd.needMl / 1000).toFixed(1).replace('.', ',')} L` : 'Aucune boisson notée' },
   ];
   return aggregate('nutrition', components, { freshness: 1, provisional: false });
 }

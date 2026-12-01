@@ -1,41 +1,91 @@
 /**
  * Client de données. Deux implémentations du même contrat :
  *  - HttpApi : l'API REST (apps/api), contrôle d'accès côté serveur.
- *  - LocalApi : mode démo autonome, le moteur @gix/core tourne dans le navigateur (aucun serveur).
+ *  - LocalApi : mode démo autonome, le moteur @gix/core tourne dans le navigateur.
+ * Dans les deux cas, toutes les écritures passent par `command` (même moteur, mêmes droits),
+ * et `subscribe` prévient l'écran quand les données changent ailleurs (Doc ↔ opérateur).
  */
 import {
-  addBottle,
   buildDashboard,
   buildDemoStore,
+  CommandError,
+  computeAlerts,
+  dispatch,
+  docOverview,
+  getAudit,
+  getHistory,
   getScoreDetail,
-  setLayout,
-  submitCheckIn,
+  mockNutrition,
+  mockRecognize,
+  STORE_VERSION,
   toICS,
+  type AccessLogEntry,
+  type Actor,
+  type Alert,
+  type Command,
   type DashboardDTO,
   type DataStore,
+  type HistoryKind,
+  type NutritionResult,
+  type Recognition,
+  type RecognizedItem,
   type Role,
   type ScoreKey,
-  type WidgetPref,
 } from '@gix/core';
 
 export type DemoUser = { id: string; role: Role; firstName: string; lastName: string; callsign?: string };
 export type ScoreDetail = ReturnType<typeof getScoreDetail>;
-export type CheckInInput = Parameters<typeof submitCheckIn>[2];
+export type AuditRow = ReturnType<typeof getAudit>[number];
+export type DocRow = ReturnType<typeof docOverview>[number];
+export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistory>, { kind: K }>;
 
 export interface Api {
   mode: 'api' | 'local';
+  me: DemoUser | null;
   users(): Promise<DemoUser[]>;
-  login(userId: string): Promise<void>;
+  login(user: DemoUser): Promise<void>;
   dashboard(opId: string): Promise<DashboardDTO>;
   score(opId: string, key: ScoreKey): Promise<ScoreDetail>;
-  bottle(opId: string, count: number): Promise<void>;
-  checkIn(opId: string, input: CheckInInput): Promise<void>;
-  layout(opId: string, layout: WidgetPref[]): Promise<void>;
+  history<K extends HistoryKind>(opId: string, kind: K): Promise<History<K>>;
+  command(opId: string, cmd: Command): Promise<unknown>;
+  myAudit(): Promise<AuditRow[]>;
+  operatorAudit(opId: string): Promise<AuditRow[]>;
+  accessLog(opId: string): Promise<AccessLogEntry[]>;
+  docOverview(): Promise<DocRow[]>;
+  alerts(opId: string): Promise<Alert[]>;
   icsUrl(opId: string): Promise<string>;
+  /** Appelé quand les données changent ailleurs (autre onglet, autre rôle, serveur). */
+  subscribe(cb: () => void): () => void;
+  /** Agent IA repas : API Claude côté serveur si disponible, sinon simulation. */
+  recognizeMeal(input: { image?: { data: string; mediaType: string }; text?: string }): Promise<Recognition>;
+  mealNutrition(input: { dish?: string; items: RecognizedItem[] }): Promise<NutritionResult>;
+}
+
+/** Appel aux fonctions IA (Vercel ou API locale). Repli sur la simulation si indisponible. */
+async function aiCall<T>(path: string, body: unknown, token: string | null, fallback: () => T): Promise<T> {
+  try {
+    const r = await fetch(`/api/ai/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(65_000),
+    });
+    const ct = r.headers.get('content-type') ?? '';
+    if (r.ok && ct.includes('json')) return (await r.json()) as T;
+    if (ct.includes('json')) {
+      const err = (await r.json()) as { error?: string; message?: string };
+      // Pas de clé configurée → simulation ; vraie erreur (refus, quota…) → on la remonte.
+      if (err.error !== 'no_key') throw new Error(err.message ?? 'Analyse impossible');
+    }
+  } catch (e) {
+    if (e instanceof Error && !(e instanceof TypeError) && e.name !== 'TimeoutError' && e.name !== 'AbortError') throw e;
+  }
+  return fallback();
 }
 
 class HttpApi implements Api {
   mode = 'api' as const;
+  me: DemoUser | null = null;
   private token = '';
   private async req<T>(path: string, init?: RequestInit): Promise<T> {
     const r = await fetch(`/api${path}`, {
@@ -46,58 +96,112 @@ class HttpApi implements Api {
     return r.json() as Promise<T>;
   }
   users() { return this.req<DemoUser[]>('/demo/users'); }
-  async login(userId: string) { this.token = (await this.req<{ token: string }>('/auth/demo', { method: 'POST', body: JSON.stringify({ userId }) })).token; }
+  async login(u: DemoUser) {
+    this.token = (await this.req<{ token: string }>('/auth/demo', { method: 'POST', body: JSON.stringify({ userId: u.id }) })).token;
+    this.me = u;
+  }
   dashboard(id: string) { return this.req<DashboardDTO>(`/operators/${id}/dashboard`); }
   score(id: string, key: ScoreKey) { return this.req<ScoreDetail>(`/operators/${id}/scores/${key}`); }
-  async bottle(id: string, count: number) { await this.req(`/operators/${id}/hydration`, { method: 'POST', body: JSON.stringify({ count }) }); }
-  async checkIn(id: string, input: CheckInInput) { await this.req(`/operators/${id}/checkins`, { method: 'POST', body: JSON.stringify(input) }); }
-  async layout(id: string, layout: WidgetPref[]) { await this.req(`/operators/${id}/layout`, { method: 'PUT', body: JSON.stringify({ layout }) }); }
+  history<K extends HistoryKind>(id: string, kind: K) { return this.req<History<K>>(`/operators/${id}/history/${kind}`); }
+  async command(id: string, command: Command) { return (await this.req<{ result: unknown }>(`/operators/${id}/commands`, { method: 'POST', body: JSON.stringify({ command }) })).result; }
+  myAudit() { return this.req<AuditRow[]>('/me/audit'); }
+  operatorAudit(id: string) { return this.req<AuditRow[]>(`/operators/${id}/audit`); }
+  accessLog(id: string) { return this.req<AccessLogEntry[]>(`/operators/${id}/access-log`); }
+  docOverview() { return this.req<DocRow[]>('/doc/overview'); }
+  alerts(id: string) { return this.req<Alert[]>(`/operators/${id}/alerts`); }
   async icsUrl(id: string) { return `${location.origin}/api/operators/${id}/calendar.ics?token=${encodeURIComponent(this.token)}`; }
+  subscribe(cb: () => void) {
+    let last = -1;
+    const t = setInterval(async () => {
+      try {
+        const { revision } = await this.req<{ revision: number }>('/revision');
+        if (last >= 0 && revision !== last) cb();
+        last = revision;
+      } catch {
+        /* réseau indisponible : on réessaiera */
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }
+  recognizeMeal(input: Parameters<Api['recognizeMeal']>[0]) { return aiCall('recognize', input, this.token, () => mockRecognize({ text: input.text, seed: input.image?.data.slice(-64) })); }
+  mealNutrition(input: Parameters<Api['mealNutrition']>[0]) { return aiCall('nutrition', input, this.token, () => mockNutrition(input.items)); }
 }
 
-const KEY = 'gix-demo-store-v1';
+const KEY = `gix-demo-store-v${STORE_VERSION}`;
 
 class LocalApi implements Api {
   mode = 'local' as const;
+  me: DemoUser | null = null;
   private store: DataStore;
+  private channel: BroadcastChannel | null = null;
   constructor() {
-    const today = new Date().toDateString();
-    let s: DataStore | null = null;
+    this.store = this.load() ?? buildDemoStore(new Date());
+    this.save(false);
+    try {
+      this.channel = new BroadcastChannel('gix-sync');
+    } catch {
+      this.channel = null;
+    }
+  }
+  private load(): DataStore | null {
     try {
       const raw = localStorage.getItem(KEY);
       const parsed = raw ? (JSON.parse(raw) as { day: string; store: DataStore }) : null;
-      if (parsed?.day === today) s = parsed.store;
+      return parsed?.day === new Date().toDateString() ? parsed.store : null;
     } catch {
-      /* stockage indisponible : on régénère */
+      return null;
     }
-    this.store = s ?? buildDemoStore(new Date());
-    this.save();
   }
-  private save() {
+  private save(broadcast = true) {
     try {
       localStorage.setItem(KEY, JSON.stringify({ day: new Date().toDateString(), store: this.store }));
     } catch {
       /* pas de persistance : la démo fonctionne quand même */
     }
+    if (broadcast) this.channel?.postMessage('changed');
+  }
+  private get actor(): Actor {
+    if (!this.me) throw new CommandError(401, 'Authentification requise');
+    return { userId: this.me.id, role: this.me.role };
   }
   async users() { return this.store.users.map(({ id, role, firstName, lastName, callsign }) => ({ id, role, firstName, lastName, callsign })); }
-  async login() {}
+  async login(u: DemoUser) { this.me = u; }
   async dashboard(id: string) { return buildDashboard(this.store, id, new Date()); }
   async score(id: string, key: ScoreKey) { return getScoreDetail(this.store, id, key, new Date()); }
-  async bottle(id: string, count: number) { addBottle(this.store, id, new Date(), count); this.save(); }
-  async checkIn(id: string, input: CheckInInput) { submitCheckIn(this.store, id, input, new Date()); this.save(); }
-  async layout(id: string, layout: WidgetPref[]) { setLayout(this.store, id, layout); this.save(); }
+  async history<K extends HistoryKind>(id: string, kind: K) { return structuredClone(getHistory(this.store, id, kind, new Date())) as History<K>; }
+  async command(id: string, cmd: Command) {
+    const result = dispatch(this.store, this.actor, id, cmd, new Date());
+    this.save();
+    return structuredClone(result);
+  }
+  async myAudit() { return getAudit(this.store, { actorId: this.actor.userId }); }
+  async operatorAudit(id: string) { return getAudit(this.store, { operatorId: id }); }
+  async accessLog(id: string) { return this.store.accessLog.filter((l) => l.operatorId === id).sort((a, b) => b.at.localeCompare(a.at)); }
+  async docOverview() { return docOverview(this.store, this.actor.userId, new Date()); }
+  async alerts(id: string) { return computeAlerts(this.store, id, new Date()); }
   async icsUrl(id: string) {
     const ics = toICS(this.store.calendar.filter((c) => c.operatorId === id));
     return URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   }
-  reset() {
-    this.store = buildDemoStore(new Date());
-    this.save();
+  subscribe(cb: () => void) {
+    const reload = () => {
+      const s = this.load();
+      if (s) this.store = s;
+      cb();
+    };
+    const onStorage = (e: StorageEvent) => e.key === KEY && reload();
+    this.channel?.addEventListener('message', reload);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      this.channel?.removeEventListener('message', reload);
+      window.removeEventListener('storage', onStorage);
+    };
   }
+  recognizeMeal(input: Parameters<Api['recognizeMeal']>[0]) { return aiCall('recognize', input, null, () => mockRecognize({ text: input.text, seed: input.image?.data.slice(-64) })); }
+  mealNutrition(input: Parameters<Api['mealNutrition']>[0]) { return aiCall('nutrition', input, null, () => mockNutrition(input.items)); }
 }
 
-
+declare const __DEMO__: boolean;
 
 export async function createApi(): Promise<Api> {
   if (!__DEMO__) {
@@ -111,4 +215,26 @@ export async function createApi(): Promise<Api> {
     }
   }
   return new LocalApi();
+}
+
+/** Réduit une photo avant envoi (≤ 1280 px, JPEG) : plus rapide, moins coûteux, sous la limite de 4,5 Mo. */
+export async function compressImage(file: File): Promise<{ data: string; mediaType: 'image/jpeg'; preview: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Image illisible'));
+      i.src = url;
+    });
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * k);
+    canvas.height = Math.round(img.height * k);
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const preview = canvas.toDataURL('image/jpeg', 0.82);
+    return { data: preview.split(',')[1], mediaType: 'image/jpeg', preview };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }

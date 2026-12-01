@@ -15,14 +15,27 @@ npm run typecheck
 Sans API démarrée, la PWA bascule d'elle-même en **mode démo hors-ligne** : le même moteur tourne dans le navigateur.
 
 Profils de démo :
-- **VIPER** : en forme, montre Garmin et capteur FreeStyle Libre.
+- **VIPER** : en forme, montre Garmin, photographie ses repas.
 - **ATLAS** : entorse du genou en Plan de retour, nouvelle montre Polar en calibration (jour 5/7).
 - **GHOST** : ne saisit rien, pas de synchro depuis 3 jours.
-- **Doc** : espace staff, à venir au livrable 3.
+- **Doc** : espace staff (liste triée par alerte, blessure → Plan de retour, consignes, rendez-vous, historiques modifiables, journal).
 
 ## Branche
 
 Tout le travail se fait directement sur la branche principale `claude/determined-shannon-4ibg1o`, déployée en production sur `gixsante.vercel.app`.
+
+## Agent IA repas (API Claude)
+
+La reconnaissance des repas et le calcul des macros passent par l'API Claude, côté serveur :
+- `api/ai/recognize.ts` et `api/ai/nutrition.ts` sur Vercel ;
+- `/api/ai/*` sur l'API locale.
+
+Pour l'activer :
+1. Crée une clé sur console.anthropic.com (facturation à l'usage).
+2. Dans Vercel → projet **gixsante** → Settings → Environment Variables, ajoute `ANTHROPIC_API_KEY`.
+3. Redéploie.
+
+Sans clé, l'app utilise une simulation et l'indique à l'écran.
 
 ## Déploiement (Vercel)
 
@@ -31,6 +44,8 @@ Tout le travail se fait directement sur la branche principale `claude/determined
 ## Structure
 
 ```
+packages/ai     Agent IA repas (API Claude, serveur uniquement)
+api/ai          Fonctions Vercel de l'agent IA repas
 packages/core   Moteur partagé (navigateur + serveur) :
   types.ts        modèle de données interne unique
   providers/      adaptateurs Garmin (Health API, push) / Polar (AccessLink) / Libre + mocks au format réel
@@ -40,6 +55,9 @@ packages/core   Moteur partagé (navigateur + serveur) :
   nutrition.ts    macros, impact glycémique estimé
   rehab.ts        génération du Plan de retour
   dashboard.ts    assemblage du tableau de bord
+  services.ts     commandes (toutes les écritures, opérateur et Doc) + journal des actions + historiques
+  alerts.ts       règles d'alertes et vue d'ensemble du Doc
+  meal-ai.ts      contrat de l'agent repas + simulation hors-ligne
   access.ts       RBAC operator / doc / chief(v2)
   seed.ts         30 jours de données fictives
 apps/api        API REST Fastify : auth, rôles, webhooks avec file de reprise, ICS, export, journal d'accès
@@ -50,6 +68,6 @@ docs/           arborescence, parcours, hypothèses
 ## Avancement des livrables
 1. ✅ Arborescence et parcours : `docs/01-arborescence-parcours.md`
 2. ✅ Tableau de bord complet (style sobre « santé », notes colorées vert → rouge), avec données fictives (+ détail d'un score, check-in, personnalisation)
-3. ⏳ Photo repas IA, espace médecin, onboarding
+3. 🟡 Fait : photo repas IA en 2 étapes (API Claude), espace Doc synchronisé, historiques modifiables, boissons personnalisables, journal des actions. Reste à faire : onboarding (appairage, calibration, consentement, choix des modules), onglets Récup et Agenda.
 4. ⏳ Document modèle de données et formules (le code de référence existe déjà dans `packages/core/src/scoring`)
-5. ⏳ Règles « absence de données » et alertes médecin
+5. 🟡 Règles d'alertes codées (`packages/core/src/alerts.ts`, résumées dans `docs/00-hypotheses.md`). Reste à faire : le document détaillé.

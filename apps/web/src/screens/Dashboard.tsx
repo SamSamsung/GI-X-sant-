@@ -1,14 +1,16 @@
-import { Award, Camera, Flame, Moon, Plus, RefreshCw, SlidersHorizontal, Sparkles, Trophy, Watch } from 'lucide-react';
+import { Award, Camera, Flame, GlassWater, Moon, RefreshCw, SlidersHorizontal, Sparkles, Watch } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import type { DashboardDTO, ScoreKey, WidgetId, WidgetPref } from '@gix/core';
+import type { DashboardDTO, DrinkPreset, ScoreKey, WidgetId, WidgetPref } from '@gix/core';
+import { fmtVolume } from '../components/DrinkIcon';
 import { BottomNav, type Tab } from '../components/BottomNav';
 import { Sheet } from '../components/Sheet';
 import type { Api } from '../lib/api';
 import { haptic, setThemeColor, timeAgo } from '../lib/ui';
-import { CheckInCard, CheckInSheet } from '../widgets/CheckIn';
+import { CheckInCard, PainSheet, type Mood } from '../widgets/CheckIn';
+import { DrinkSheet } from '../widgets/DrinkSheet';
 import { CustomizeSheet } from '../widgets/CustomizeSheet';
 import { GlucoseWidget } from '../widgets/GlucoseWidget';
-import { CalendarWidget, EventsWidget, TeamWidget } from '../widgets/ListWidgets';
+import { CalendarWidget, EventsWidget } from '../widgets/ListWidgets';
 import { IntakeWidget, ProteinWidget } from '../widgets/NutritionWidgets';
 import { ScoresWidget } from '../widgets/ScoresWidget';
 import { SleepWidget } from '../widgets/SleepWidget';
@@ -20,13 +22,15 @@ interface Props {
   onSwitchProfile: () => void;
   onPhoto: () => void;
   onTab: (t: Tab) => void;
+  rev: number;
 }
 
 const BADGE_ICON = { flame: Flame, beef: Award, moon: Moon } as Record<string, typeof Flame>;
 
-export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, onTab }: Props) {
+export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, onTab, rev }: Props) {
   const [d, setD] = useState<DashboardDTO | null>(null);
-  const [checkMood, setCheckMood] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
+  const [checkMood, setCheckMood] = useState<Mood | null>(null);
+  const [drinkOpen, setDrinkOpen] = useState(false);
   const [customize, setCustomize] = useState(false);
   const [badges, setBadges] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -36,23 +40,23 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
   useEffect(() => {
     setThemeColor('#F5F7F5');
     load();
-  }, [load]);
+  }, [load, rev]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
-  const addBottle = async () => {
-    haptic([10, 30, 14]);
-    await api.bottle(opId, 1);
+  const addDrink = async (p: DrinkPreset) => {
+    const log = (await api.command(opId, { type: 'drink.add', presetId: p.id })) as { id: string };
+    setDrinkOpen(false);
     await load();
     setBump(true);
     setTimeout(() => setBump(false), 400);
     setToast({
-      text: '+1 gourde, bien joué',
+      text: `+ ${p.label} (${fmtVolume(p.ml)})`,
       undo: async () => {
-        await api.bottle(opId, -1);
+        await api.command(opId, { type: 'drink.delete', id: log.id });
         load();
         setToast(null);
       },
@@ -63,7 +67,6 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
     return <div className="screen" aria-busy="true" />;
   }
 
-  const earned = d.badges.filter((b) => b.earnedAt);
   const dateLabel = new Date(`${d.date}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const staleDays = Math.floor(d.sync.hoursSince / 24);
 
@@ -85,8 +88,6 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
         return <EventsWidget key={id} d={d} />;
       case 'calendar':
         return <CalendarWidget key={id} d={d} icsUrl={() => api.icsUrl(opId)} />;
-      case 'team':
-        return <TeamWidget key={id} d={d} />;
     }
   };
 
@@ -98,12 +99,10 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             <small>{dateLabel}</small>
           </div>
           <div className="chips">
-            <button className="chip" onClick={() => setBadges(true)} aria-label={`Série de ${d.streak.days} jours, ${earned.length} badges. Voir les badges`}>
+            <button className="chip" onClick={() => setBadges(true)} aria-label={`Série de ${d.streak.days} jours. Voir les badges`}>
               <Flame size={16} className="streak-flame" aria-hidden />
               <span className="num">{d.streak.days}</span>
               <span style={{ opacity: 0.85 }}>j</span>
-              <Trophy size={15} aria-hidden style={{ marginLeft: 4 }} />
-              <span className="num" style={{ fontSize: 16 }}>{earned.length}</span>
             </button>
             <button className="chip icon" onClick={() => setCustomize(true)} aria-label="Personnaliser les modules">
               <SlidersHorizontal size={16} aria-hidden />
@@ -161,8 +160,8 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
       <div className="dock">
         <div className="dock-inner">
           <div className="quick">
-            <button className={`btn light ${bump ? 'bump' : ''}`} onClick={addBottle} aria-label={`Ajouter une gourde de ${d.intake.hydration.bottleMl} mL`}>
-              <Plus size={18} aria-hidden /> 1 gourde
+            <button className={`btn light ${bump ? 'bump' : ''}`} onClick={() => { haptic(8); setDrinkOpen(true); }} aria-label="Ajouter une boisson">
+              <GlassWater size={18} aria-hidden /> + Boisson
             </button>
             <button className="btn primary-fill" onClick={() => { haptic(10); onPhoto(); }}>
               <Camera size={18} aria-hidden /> Photo repas
@@ -179,14 +178,28 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
         </div>
       )}
 
-      <CheckInSheet
+      <PainSheet
+        open={checkMood !== null}
         mood={checkMood}
+        title="Une douleur ?"
+        lead={d.pendingSession ? `Après « ${d.pendingSession.label} ». Touche une zone puis l’intensité, ou valide directement.` : 'Touche une zone puis l’intensité.'}
+        allowNone
         onClose={() => setCheckMood(null)}
-        onSubmit={async (input) => {
-          await api.checkIn(opId, input);
+        onSubmit={async (pains, noPain) => {
+          await api.command(opId, { type: 'checkin.submit', activityId: d.pendingSession?.activityId, mood: checkMood ?? undefined, pains, noPain });
           setCheckMood(null);
           await load();
-          setToast({ text: 'Check-in enregistré 💪' });
+          setToast({ text: 'Ressenti enregistré' });
+        }}
+      />
+      <DrinkSheet
+        open={drinkOpen}
+        drinks={d.drinks}
+        onClose={() => setDrinkOpen(false)}
+        onDrink={addDrink}
+        onSavePresets={async (presets) => {
+          await api.command(opId, { type: 'drinks.setPresets', presets });
+          await load();
         }}
       />
       <CustomizeSheet
@@ -194,7 +207,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
         layout={d.layout}
         onClose={() => setCustomize(false)}
         onSave={async (l: WidgetPref[]) => {
-          await api.layout(opId, l);
+          await api.command(opId, { type: 'layout.set', layout: l });
           setCustomize(false);
           await load();
         }}
@@ -202,7 +215,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
       <Sheet open={badges} onClose={() => setBadges(false)} label="Série et badges">
         <h2>Série & badges</h2>
         <p className="lead">
-          Série actuelle <strong>{d.streak.days} j</strong> · record {d.streak.best} j. Chaque jour où ta montre synchronise, où tu fais un check-in, photographies un repas ou valides un exercice compte.
+          Série actuelle <strong>{d.streak.days} j</strong> · record {d.streak.best} j. Chaque jour où ta montre synchronise, où tu notes un ressenti, un repas, une boisson ou un exercice compte.
         </p>
         <div style={{ display: 'grid', gap: 8 }}>
           {d.badges.map((b) => {

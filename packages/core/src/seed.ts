@@ -1,12 +1,11 @@
 /**
  * Données fictives réalistes (30 jours) : 3 opérateurs, 1 médecin, 1 chef (v2).
- *  - VIPER (Lucas) : en forme, montre Garmin + capteur FreeStyle Libre, saisit régulièrement.
+ *  - VIPER (Lucas) : en forme, montre Garmin, photographie ses repas, saisit régulièrement.
  *  - ATLAS (Karim) : entorse du genou gauche il y a 12 jours, Plan de retour en cours,
  *    vient de passer de Garmin à Polar → calibration jour 5/7.
  *  - GHOST (Thomas) : ne saisit jamais rien, montre non synchronisée depuis 3 jours.
  * Les données montre passent par les VRAIS adaptateurs (payloads natifs → format interne).
  */
-import { mockLibrePayload } from './providers/cgm';
 import { mockGarminPayloads } from './providers/garmin';
 import { mockPolarPayloads } from './providers/polar';
 import type { SimDay } from './providers/sim';
@@ -17,6 +16,7 @@ import type {
   CalendarItem,
   CheckIn,
   Device,
+  DrinkPreset,
   ISODate,
   Meal,
   MealItem,
@@ -37,7 +37,6 @@ export const DEFAULT_LAYOUT: WidgetPref[] = [
   { id: 'intake', visible: true },
   { id: 'events', visible: true },
   { id: 'calendar', visible: true },
-  { id: 'team', visible: true },
 ];
 
 export const DEMO_IDS = {
@@ -143,7 +142,36 @@ function makeMeal(opId: string, date: ISODate, slot: keyof typeof MENUS, r: Rng,
     items,
     origin: 'estimated',
     correctedByOperator: r.chance(0.25),
+    source: 'seed',
+    analyzer: 'mock',
   };
+}
+
+export const DEFAULT_DRINKS: DrinkPreset[] = [
+  { id: 'drink_bottle', label: 'Ma gourde', ml: 1000, electrolytes: false, icon: 'bottle' },
+  { id: 'drink_glass', label: 'Un verre', ml: 250, electrolytes: false, icon: 'glass' },
+  { id: 'drink_elec', label: 'Verre + électrolytes', ml: 500, electrolytes: true, icon: 'electrolytes' },
+];
+
+/** Check-in après chaque séance terminée (ressenti + douleurs éventuelles). */
+function postSessionCheckins(s: DataStore, opId: string, date: ISODate, r: Rng, pick: (a: { type: string; label: string }) => { mood: 1 | 2 | 3 | 4 | 5; pains: CheckIn['pains'] } | null) {
+  for (const a of s.activities.filter((x) => x.operatorId === opId && x.date === date)) {
+    const res = pick(a);
+    if (!res) continue;
+    const end = new Date(new Date(a.start).getTime() + (a.durationMin + r.int(5, 40)) * 60_000);
+    s.checkins.push({
+      id: `chk_${a.id}`,
+      operatorId: opId,
+      date,
+      at: end.toISOString(),
+      mood: res.mood,
+      pains: res.pains,
+      noPain: res.pains.length === 0,
+      activityId: a.id,
+      context: 'post_session',
+      addedBy: { role: 'operator', userId: opId },
+    });
+  }
 }
 
 // ───────────────────────── Construction ─────────────────────────
@@ -171,7 +199,7 @@ export function buildDemoStore(now = new Date()): DataStore {
     heightCm: 180,
     birthYear: 1994,
     targets: { proteinG, carbsG: Math.round((kcal * 0.45) / 4), fatG: Math.round((kcal * 0.28) / 9), kcal, sleepMin: 480, steps: 12000 },
-    bottleMl: 750,
+    drinks: DEFAULT_DRINKS.map((d) => ({ ...d })),
     layout: DEFAULT_LAYOUT.map((w) => ({ ...w })),
     notifications: { maxPerDay: 3, enabled: true },
     onboardedAt: ago(60),
@@ -196,7 +224,6 @@ export function buildDemoStore(now = new Date()): DataStore {
   const polarPairedAt = new Date(atTime(addDays(today, -4), 10).getTime());
   s.devices = [
     dev({ id: 'dev_lucas_garmin', operatorId: DEMO_IDS.lucas, provider: 'garmin', kind: 'watch', model: 'Garmin Forerunner 965', pairedAt: ago(120) }),
-    dev({ id: 'dev_lucas_libre', operatorId: DEMO_IDS.lucas, provider: 'freestyle_libre', kind: 'cgm', model: 'FreeStyle Libre 3', pairedAt: ago(40) }),
     dev({ id: 'dev_karim_garmin', operatorId: DEMO_IDS.karim, provider: 'garmin', kind: 'watch', model: 'Garmin Fenix 7', pairedAt: ago(200), active: false }),
     dev({ id: 'dev_karim_polar', operatorId: DEMO_IDS.karim, provider: 'polar', kind: 'watch', model: 'Polar Vantage V3', pairedAt: polarPairedAt.toISOString() }),
     dev({ id: 'dev_thomas_garmin', operatorId: DEMO_IDS.thomas, provider: 'garmin', kind: 'watch', model: 'Garmin Instinct 2X', pairedAt: ago(300) }),
@@ -240,21 +267,20 @@ export function buildDemoStore(now = new Date()): DataStore {
         if (r.chance(slot === 'snack' ? 0.7 : 0.93)) meals.push(makeMeal(DEMO_IDS.lucas, date, slot, r, r.chance(0.12)));
       }
       s.meals.push(...meals);
-      ingest(s, 'dev_lucas_libre', 'pull', mockLibrePayload(date, meals, r, isToday ? nowH : 24), syncAt(nowH));
 
-      // Gourdes
-      const bottles = isToday ? Math.floor(clamp(nowH - 7, 0, 14) / 3) : r.int(4, 6);
-      for (let b = 0; b < bottles; b++)
-        s.hydration.push({ id: `hyd_lucas_${date}_${b}`, operatorId: DEMO_IDS.lucas, at: atTime(date, 8 + b * 2.6).toISOString(), ml: 750, origin: 'manual' });
-
-      // Check-in (pas encore fait aujourd'hui → la carte apparaît)
-      if (!isToday && r.chance(0.86)) {
-        const hardDay = WEEK_LUCAS[(dow + 6) % 7].some((a) => a.type === 'run');
-        const pains = hardDay && r.chance(0.3) ? [{ zone: 'calf_r' as const, intensity: r.pick([1, 2] as const) }] : [];
-        const mood = r.pick([4, 4, 5, 5, 3] as const);
-        s.checkins.push({ id: `chk_lucas_${date}`, operatorId: DEMO_IDS.lucas, date, at: atTime(date, 7.2).toISOString(), mood, pains, noPain: pains.length === 0 });
-        setWakeFeeling(s, DEMO_IDS.lucas, date, mood);
+      // Boissons
+      const drinks = isToday ? Math.floor(clamp(nowH - 7, 0, 14) / 3) : r.int(3, 5);
+      for (let b = 0; b < drinks; b++) {
+        const d = DEFAULT_DRINKS[b % 3 === 2 ? 2 : b % 3 === 1 ? 1 : 0];
+        s.hydration.push({ id: `hyd_lucas_${date}_${b}`, operatorId: DEMO_IDS.lucas, at: atTime(date, 8 + b * 2.6).toISOString(), ml: d.ml, label: d.label, presetId: d.id, electrolytes: d.electrolytes, origin: 'manual' });
       }
+
+      // Ressenti au réveil (facultatif) et check-in après chaque séance — la séance du jour reste à noter
+      if (!isToday && r.chance(0.6)) setWakeFeeling(s, DEMO_IDS.lucas, date, r.pick([3, 4, 4, 5] as const));
+      if (!isToday)
+        postSessionCheckins(s, DEMO_IDS.lucas, date, r, (a) =>
+          r.chance(0.85) ? { mood: r.pick([4, 4, 5, 5, 3] as const), pains: a.type === 'run' && r.chance(0.3) ? [{ zone: 'calf_r', intensity: r.pick([1, 2] as const) }] : [] } : null,
+        );
     }
 
     // ── ATLAS ──
@@ -296,23 +322,21 @@ export function buildDemoStore(now = new Date()): DataStore {
           if (r.chance(0.7)) s.meals.push(makeMeal(DEMO_IDS.karim, date, slot, r, r.chance(0.2)));
         }
       }
-      const bottles = isToday ? Math.floor(clamp(nowH - 8, 0, 14) / 5) : r.chance(0.55) ? r.int(1, 3) : 0;
-      for (let b = 0; b < bottles; b++)
-        s.hydration.push({ id: `hyd_karim_${date}_${b}`, operatorId: DEMO_IDS.karim, at: atTime(date, 9 + b * 4).toISOString(), ml: 750, origin: 'manual' });
+      const drinks = isToday ? Math.floor(clamp(nowH - 8, 0, 14) / 5) : r.chance(0.55) ? r.int(1, 3) : 0;
+      for (let b = 0; b < drinks; b++) {
+        const d = DEFAULT_DRINKS[b % 2];
+        s.hydration.push({ id: `hyd_karim_${date}_${b}`, operatorId: DEMO_IDS.karim, at: atTime(date, 9 + b * 4).toISOString(), ml: d.ml, label: d.label, presetId: d.id, electrolytes: d.electrolytes, origin: 'manual' });
+      }
 
-      if (!isToday && (injured ? r.chance(0.85) : r.chance(0.45))) {
-        const intensity = injured ? (clamp(Math.round(4.4 - sinceInjury * 0.22 + r.normal(0, 0.3)), 1, 5) as 1 | 2 | 3 | 4 | 5) : null;
-        const mood = injured ? r.pick([2, 3, 3, 4] as const) : r.pick([3, 4, 4, 5] as const);
-        s.checkins.push({
-          id: `chk_karim_${date}`,
-          operatorId: DEMO_IDS.karim,
-          date,
-          at: atTime(date, 7.6).toISOString(),
-          mood,
-          pains: intensity ? [{ zone: 'knee_l', intensity }] : [],
-          noPain: !intensity,
-        });
-        setWakeFeeling(s, DEMO_IDS.karim, date, mood);
+      const knee = () => clamp(Math.round(4.4 - sinceInjury * 0.22 + r.normal(0, 0.3)), 1, 5) as 1 | 2 | 3 | 4 | 5;
+      if (!isToday) {
+        if (r.chance(0.5)) setWakeFeeling(s, DEMO_IDS.karim, date, injured ? r.pick([2, 3, 3] as const) : r.pick([3, 4, 4] as const));
+        postSessionCheckins(s, DEMO_IDS.karim, date, r, () =>
+          r.chance(injured ? 0.9 : 0.5) ? { mood: injured ? r.pick([2, 3, 3, 4] as const) : r.pick([3, 4, 4, 5] as const), pains: injured ? [{ zone: 'knee_l', intensity: knee() }] : [] } : null,
+        );
+        // douleur signalée hors séance, depuis l'onglet Douleur
+        if (injured && sinceInjury < 5 && r.chance(0.8))
+          s.checkins.push({ id: `chk_karim_pain_${date}`, operatorId: DEMO_IDS.karim, date, at: atTime(date, 9).toISOString(), pains: [{ zone: 'knee_l', intensity: knee() }], context: 'pain_entry', addedBy: { role: 'operator', userId: DEMO_IDS.karim } });
       }
     }
 
@@ -391,7 +415,6 @@ export function buildDemoStore(now = new Date()): DataStore {
     ev(DEMO_IDS.lucas, ago(4, 20), 'badge', 'Badge « Série de 21 jours »', { role: 'system' }),
     ev(DEMO_IDS.lucas, ago(9, 9.5), 'checkup', 'Check-up trimestriel effectué', docAuthor),
     ev(DEMO_IDS.lucas, ago(11, 19), 'note', 'Mollet droit un peu raide après fractionné', lucasA),
-    ev(DEMO_IDS.lucas, ago(26, 11), 'device_paired', 'FreeStyle Libre 3 renouvelé', lucasA),
 
     ev(DEMO_IDS.karim, ago(1, 18.4), 'exercise_done', 'Élévations jambe tendue validées', karimA, 'Ressenti : 2/5'),
     ev(DEMO_IDS.karim, ago(4, 10), 'device_paired', 'Polar Vantage V3 appairée · calibration lancée', karimA),
@@ -433,13 +456,6 @@ export function buildDemoStore(now = new Date()): DataStore {
     cal(DEMO_IDS.karim, 'staff', 'Séance staff · kiné', 5, 15, 45, docAuthor, 'Salle performance'),
     cal(DEMO_IDS.thomas, 'checkup', 'Check-up', 1, 11, 30, docAuthor, 'Espace santé'),
   );
-
-  // ── Coéquipiers (données sport uniquement) ──
-  s.teamExtras = [
-    { userId: 'tm_nico', name: 'Nico', callsign: 'RAPTOR', weekSteps: 84_200, streak: 14, regularity: 89 },
-    { userId: 'tm_sam', name: 'Sam', callsign: 'ECHO', weekSteps: 71_900, streak: 9, regularity: 78 },
-    { userId: 'tm_yanis', name: 'Yanis', callsign: 'BISON', weekSteps: 93_400, streak: 31, regularity: 96 },
-  ];
 
   // ── Journal d'accès du médecin (consultable par l'opérateur) ──
   s.accessLog.push(

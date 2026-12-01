@@ -8,6 +8,7 @@ import type { DataStore } from './store';
 import type {
   CalendarItem,
   DataOrigin,
+  DrinkPreset,
   ISODate,
   Macros,
   Meal,
@@ -44,6 +45,9 @@ export interface DashboardDTO {
   calibration: CalibrationStatus | null;
   scores: Record<ScoreKey, ScoreCard>;
   checkin: { doneToday: boolean; lastAt: string | null };
+  /** Séance terminée sans ressenti noté : la carte « Comment tu te sens ? » s'affiche. */
+  pendingSession: { activityId: string; label: string; type: string; endedAt: string; durationMin: number } | null;
+  drinks: DrinkPreset[];
   glucose:
     | { mode: 'cgm'; unit: 'g/L'; target: [number, number]; points: Array<{ t: string; v: number }>; meals: MealPin[]; last?: number; timeInRange?: number }
     | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel }>; meals: MealPin[]; peakLevel: GlycemicLevel | null };
@@ -58,7 +62,6 @@ export interface DashboardDTO {
   };
   events: Array<TimelineEvent & { by: 'doc' | 'me' | 'system' }>;
   calendar: CalendarItem[];
-  team: { me: TeamRow; rows: TeamRow[]; challenge: { title: string; goal: number; progress: number; endsIn: number } };
 }
 
 export interface MealPin {
@@ -70,15 +73,6 @@ export interface MealPin {
   kcal: number;
 }
 
-export interface TeamRow {
-  userId: string;
-  callsign: string;
-  name: string;
-  weekSteps: number;
-  streak: number;
-  regularity: number;
-  isMe: boolean;
-}
 
 /** Un jour « actif » = n'importe quel signal (sync montre, check-in, repas, gourde, exercice). Jamais un reproche. */
 function activeDay(ctx: OpContext, d: ISODate) {
@@ -213,22 +207,15 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     .filter((c) => c.operatorId === operatorId && c.start.slice(0, 10) >= from && c.start.slice(0, 10) <= to)
     .sort((a, b) => a.start.localeCompare(b.start));
 
-  // Équipe (sport uniquement)
-  const weekSteps = (opId: string) => {
-    let s = 0;
-    for (let i = 0; i < 7; i++) s += store.dailies.find((d) => d.operatorId === opId && d.date === addDays(day, -i))?.steps ?? 0;
-    return s;
-  };
-  const opRows: TeamRow[] = store.users
-    .filter((u) => u.role === 'operator' && u.teamId === user.teamId)
-    .map((u) => {
-      const c = u.id === operatorId ? ctx : buildContext(store, u.id, now);
-      let active = 0;
-      for (let i = 0; i < 28; i++) if (activeDay(c, addDays(day, -i))) active++;
-      return { userId: u.id, callsign: u.callsign ?? u.firstName, name: u.firstName, weekSteps: weekSteps(u.id), streak: computeStreak(c, day).days, regularity: Math.round((100 * active) / 28), isMe: u.id === operatorId };
-    });
-  const rows = [...opRows, ...store.teamExtras.map((x) => ({ ...x, isMe: false }))].sort((a, b) => b.weekSteps - a.weekSteps);
-  const teamTotal = rows.reduce((a, r) => a + r.weekSteps, 0);
+  // Check-in après séance : dernière séance terminée depuis moins de 12 h, sans ressenti noté
+  const doneFor = new Set(ctx.checkins.map((c) => c.activityId).filter(Boolean));
+  const ended = [...(ctx.activities.get(day) ?? []), ...(ctx.activities.get(addDays(day, -1)) ?? [])]
+    .map((a) => ({ a, end: new Date(new Date(a.start).getTime() + a.durationMin * 60_000) }))
+    .filter(({ a, end }) => end.getTime() <= now.getTime() && now.getTime() - end.getTime() < 12 * 3_600_000 && !doneFor.has(a.id))
+    .sort((x, y) => y.end.getTime() - x.end.getTime());
+  const pendingSession = ended[0]
+    ? { activityId: ended[0].a.id, label: ended[0].a.label, type: ended[0].a.type, endedAt: ended[0].end.toISOString(), durationMin: ended[0].a.durationMin }
+    : null;
 
   const lastCheckin = ctx.checkins[0];
   return {
@@ -247,6 +234,8 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     calibration: calibrationStatus(watch, now),
     scores,
     checkin: { doneToday: lastCheckin?.date === day, lastAt: lastCheckin?.at ?? null },
+    pendingSession,
+    drinks: ctx.profile.drinks,
     glucose,
     sleep,
     intake: {
@@ -259,10 +248,5 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     },
     events,
     calendar,
-    team: {
-      me: rows.find((r) => r.isMe)!,
-      rows,
-      challenge: { title: 'Défi équipe : 600 000 pas cette semaine', goal: 600_000, progress: teamTotal, endsIn: 7 - ((new Date(`${day}T12:00:00`).getDay() + 6) % 7) - 1 },
-    },
   };
 }

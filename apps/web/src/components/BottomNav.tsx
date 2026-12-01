@@ -1,12 +1,11 @@
-import { CalendarDays, HeartPulse, Home, User, Users } from 'lucide-react';
+import { CalendarDays, HeartPulse, Home, User } from 'lucide-react';
 
-export type Tab = 'home' | 'recup' | 'agenda' | 'team' | 'profile';
+export type Tab = 'home' | 'recup' | 'agenda' | 'profile';
 
 const ITEMS: Array<{ id: Tab; label: string; Icon: typeof Home }> = [
   { id: 'home', label: 'Accueil', Icon: Home },
   { id: 'recup', label: 'Récup', Icon: HeartPulse },
   { id: 'agenda', label: 'Agenda', Icon: CalendarDays },
-  { id: 'team', label: 'Équipe', Icon: Users },
   { id: 'profile', label: 'Profil', Icon: User },
 ];
 
