@@ -1,0 +1,124 @@
+import { ChevronLeft } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { ScoreKey } from '@gix/core';
+import { CONF_LABEL } from '../components/Confidence';
+import { ScoreRing } from '../components/ScoreRing';
+import { originLabel, Source } from '../components/Source';
+import type { Api, ScoreDetail as Detail } from '../lib/api';
+import { C } from '../lib/theme';
+
+/** Détail d'un score : 30 jours, facteurs qui font monter/baisser, explication simple. Écran sombre, accent rouge. */
+export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: string; scoreKey: ScoreKey; onBack: () => void }) {
+  const [d, setD] = useState<Detail | null>(null);
+  useEffect(() => {
+    api.score(opId, scoreKey).then(setD);
+  }, [api, opId, scoreKey]);
+
+  if (!d) return <div className="screen sub" />;
+  const t = d.today;
+  const data = d.history.map((h) => ({ date: h.date, v: h.value, label: new Date(`${h.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) }));
+  const vals = d.history.map((h) => h.value).filter((v): v is number => v !== null);
+  const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+  const factors = [...t.factors].sort((a, b) => b.impact - a.impact);
+  const maxImpact = Math.max(10, ...factors.map((f) => Math.abs(f.impact)));
+
+  return (
+    <div className="screen sub">
+      <div className="page">
+        <button className="back" onClick={onBack}>
+          <ChevronLeft size={20} aria-hidden /> Tableau de bord
+        </button>
+        <h1 className="screen-title">{d.meta.label}</h1>
+
+        <div className="card" style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
+          <ScoreRing value={t.value} size={116} stroke={11} provisional={t.provisional} label={d.meta.label} />
+          <div>
+            <div className="muted" style={{ fontSize: 13 }}>Fiabilité</div>
+            <div className="num" style={{ fontSize: 26, fontWeight: 700, textTransform: 'uppercase' }}>{CONF_LABEL[t.confidence.level]}</div>
+            {t.confidence.reason && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t.confidence.reason}</div>}
+            {t.provisional && <span className="prov" style={{ display: 'inline-block', marginTop: 8 }}>Provisoire · calibration</span>}
+          </div>
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <strong className="card-title">30 jours</strong>
+            <span className="muted" style={{ fontSize: 13 }}>moyenne <strong className="num" style={{ fontSize: 18, color: C.ink }}>{avg ?? '—'}</strong></span>
+          </div>
+          <div style={{ height: 170, marginTop: 8, marginLeft: -12 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
+                <defs>
+                  <linearGradient id="sfill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={C.red} stopOpacity={0.25} />
+                    <stop offset="100%" stopColor={C.red} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="label" tick={{ fill: C.ink3, fontSize: 11 }} axisLine={false} tickLine={false} interval={6} />
+                <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tick={{ fill: C.ink3, fontSize: 11 }} axisLine={false} tickLine={false} width={34} />
+                <Tooltip
+                  cursor={{ stroke: C.ink, strokeOpacity: 0.4, strokeDasharray: '3 3' }}
+                  content={({ active, payload }) =>
+                    active && payload?.length ? (
+                      <div style={{ background: C.ink, color: '#fff', padding: '6px 10px', borderRadius: 10, fontSize: 12 }}>
+                        <strong>{(payload[0].payload as (typeof data)[number]).label}</strong> · {(payload[0].payload as (typeof data)[number]).v ?? '—'}
+                      </div>
+                    ) : null
+                  }
+                />
+                <Area type="monotone" dataKey="v" stroke={C.red} strokeWidth={2} fill="url(#sfill)" connectNulls={false} dot={false} activeDot={{ r: 5, fill: C.red, stroke: '#fff', strokeWidth: 2 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          {d.history.some((h) => h.value === null) && <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>Les trous dans la courbe = jours sans donnée (affichés « — », jamais 0).</p>}
+        </div>
+
+        <div className="card">
+          <strong className="card-title">Ce qui joue aujourd'hui</strong>
+          <div style={{ marginTop: 8 }}>
+            {factors.map((f) => (
+              <div className="factor" key={f.id}>
+                <div>
+                  <div className="fl">
+                    <Source origin={f.origin} /> {f.label}
+                    <span className="muted" style={{ fontSize: 11, fontWeight: 500 }}>· {Math.round(f.weight * 100)} %</span>
+                  </div>
+                  <div className="fh">{f.hint}</div>
+                </div>
+                <div>
+                  <div className="impact" aria-hidden>
+                    <i className="mid" />
+                    {f.value !== null && (
+                      <span
+                        style={{
+                          left: f.impact >= 0 ? '50%' : `${50 - (50 * Math.abs(f.impact)) / maxImpact}%`,
+                          width: `${(50 * Math.abs(f.impact)) / maxImpact}%`,
+                          background: f.impact >= 0 ? C.ink : C.red,
+                        }}
+                      />
+                    )}
+                  </div>
+                  <div className="impact-val" aria-label={f.value === null ? 'Donnée manquante' : `${f.impact >= 0 ? 'fait monter' : 'fait baisser'} de ${Math.abs(f.impact)} points`}>
+                    {f.value === null ? '—' : `${f.impact >= 0 ? '+' : '−'}${Math.abs(f.impact).toFixed(0)}`}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>
+            Barre noire = fait monter le score, barre rouge = le fait baisser. Icônes : {originLabel('auto')}, {originLabel('estimated')}, {originLabel('manual')}.
+          </p>
+        </div>
+
+        <div className="card">
+          <strong className="card-title">Comment c'est calculé</strong>
+          <p className="muted" style={{ fontSize: 14, lineHeight: 1.55, margin: '8px 0 0' }}>{d.meta.explain}</p>
+          <p className="muted" style={{ fontSize: 14, lineHeight: 1.55, margin: '8px 0 0' }}>
+            S'il manque des données, le score se calcule avec ce qui est disponible et la fiabilité baisse. Sans assez de données, on affiche « — ».
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

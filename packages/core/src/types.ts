@@ -1,0 +1,410 @@
+/**
+ * Modèle de données interne unique.
+ * Toutes les sources (Garmin, Polar, Apple Santé, Health Connect, Suunto, capteurs de glycémie)
+ * sont converties vers ces types par les adaptateurs de `providers/`.
+ */
+
+export type ISODate = string; // "2026-12-01"
+export type ISODateTime = string; // "2026-12-01T07:12:00.000Z"
+
+// ───────────────────────── Rôles & utilisateurs ─────────────────────────
+
+/** `chief` est prévu pour la v2 : tendances agrégées/anonymisées uniquement. */
+export type Role = 'operator' | 'doc' | 'chief';
+
+export interface User {
+  id: string;
+  role: Role;
+  firstName: string;
+  lastName: string;
+  callsign?: string;
+  teamId: string;
+  avatarHue?: number;
+}
+
+/** Origine d'une donnée, affichée par une petite icône partout dans l'app. */
+export type DataOrigin = 'auto' | 'estimated' | 'manual';
+
+/** Qui a saisi une donnée manuelle. */
+export type Author = { role: 'operator' | 'doc'; userId: string };
+
+export type ProviderId =
+  | 'garmin'
+  | 'polar'
+  | 'apple_health'
+  | 'health_connect'
+  | 'suunto'
+  | 'freestyle_libre'
+  | 'dexcom'
+  | 'manual'
+  | 'ai_vision';
+
+export type DeviceKind = 'watch' | 'cgm';
+
+export interface Device {
+  id: string;
+  operatorId: string;
+  provider: ProviderId;
+  kind: DeviceKind;
+  model: string;
+  pairedAt: ISODateTime;
+  /** Fin de la période d'étude de 7 jours (ligne de base + normalisation inter-appareils). */
+  calibrationEndsAt: ISODateTime;
+  lastSyncAt: ISODateTime | null;
+  active: boolean;
+}
+
+/** Coefficients de normalisation appris pendant la calibration (appareil → référentiel interne). */
+export interface CalibrationProfile {
+  deviceId: string;
+  /** valeur_interne = valeur_appareil * scale + offset, par métrique. */
+  factors: Partial<Record<'restingHr' | 'hrv' | 'stress' | 'sleepDeep' | 'energy', { scale: number; offset: number }>>;
+  baseline: { restingHr?: number; hrv?: number; sleepMin?: number; stress?: number };
+  daysCollected: number;
+}
+
+// ───────────────────────── Profil opérateur ─────────────────────────
+
+export type WidgetId =
+  | 'scores'
+  | 'checkin'
+  | 'glucose'
+  | 'sleep'
+  | 'protein'
+  | 'intake'
+  | 'events'
+  | 'calendar'
+  | 'team';
+
+export interface WidgetPref {
+  id: WidgetId;
+  visible: boolean;
+}
+
+export interface OperatorProfile {
+  userId: string;
+  docId: string;
+  weightKg: number;
+  heightCm: number;
+  birthYear: number;
+  targets: { proteinG: number; carbsG: number; fatG: number; kcal: number; sleepMin: number; steps: number };
+  bottleMl: number; // contenance de la gourde, réglée une seule fois
+  layout: WidgetPref[];
+  notifications: { maxPerDay: number; enabled: boolean };
+  onboardedAt: ISODateTime | null;
+}
+
+export interface Consent {
+  operatorId: string;
+  docId: string;
+  scope: Array<'sleep' | 'activity' | 'heart' | 'nutrition' | 'glucose' | 'pain' | 'injuries'>;
+  grantedAt: ISODateTime;
+  revokedAt: ISODateTime | null;
+  version: string;
+}
+
+// ───────────────────────── Mesures normalisées ─────────────────────────
+
+export type SleepStage = 'awake' | 'rem' | 'light' | 'deep';
+
+export interface SleepSegment {
+  stage: SleepStage;
+  start: ISODateTime;
+  end: ISODateTime;
+}
+
+export interface SleepSession {
+  id: string;
+  operatorId: string;
+  /** Date du réveil. */
+  date: ISODate;
+  start: ISODateTime;
+  end: ISODateTime;
+  segments: SleepSegment[];
+  totals: Record<SleepStage, number>; // minutes
+  avgHrv?: number; // ms (RMSSD nocturne, normalisée)
+  restingHr?: number;
+  origin: DataOrigin;
+  provider: ProviderId;
+  deviceId?: string;
+  /** Ressenti du réveil, facultatif (1 = HS, 5 = au top). */
+  wakeFeeling?: 1 | 2 | 3 | 4 | 5;
+  nap?: boolean;
+}
+
+export interface DailyMetrics {
+  operatorId: string;
+  date: ISODate;
+  steps?: number;
+  activeKcal?: number;
+  restingHr?: number;
+  avgStress?: number; // 0-100 (normalisé)
+  bodyBatteryHigh?: number; // 0-100 "énergie"
+  bodyBatteryLow?: number;
+  /** Charge d'entraînement du jour (TRIMP normalisé). */
+  trainingLoad?: number;
+  intensityMinutes?: number;
+  ambientTempC?: number;
+  provider: ProviderId;
+  deviceId?: string;
+  origin: DataOrigin;
+}
+
+export interface Activity {
+  id: string;
+  operatorId: string;
+  date: ISODate;
+  start: ISODateTime;
+  durationMin: number;
+  type: 'run' | 'strength' | 'bike' | 'swim' | 'hike' | 'mobility' | 'combat' | 'other';
+  label: string;
+  avgHr?: number;
+  kcal?: number;
+  load: number;
+  provider: ProviderId;
+  origin: DataOrigin;
+}
+
+export interface GlucoseSample {
+  t: ISODateTime;
+  gL: number; // g/L
+}
+
+export interface GlucoseTrace {
+  operatorId: string;
+  date: ISODate;
+  provider: ProviderId;
+  samples: GlucoseSample[];
+}
+
+// ───────────────────────── Nutrition & hydratation ─────────────────────────
+
+export interface Macros {
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  kcal: number;
+}
+
+export interface MealItem {
+  id: string;
+  name: string;
+  emoji: string;
+  /** Portion multiplicateur : 0.5 (−), 1 (=), 1.5 (+)… réglé d'un tap. */
+  portion: number;
+  base: Macros; // pour portion = 1
+  glycemicIndex: number; // 0-100
+  confidence: number; // 0-1 (sortie du modèle de vision)
+  removed?: boolean;
+}
+
+export interface Meal {
+  id: string;
+  operatorId: string;
+  date: ISODate;
+  at: ISODateTime;
+  label: string;
+  photo: { emoji: string; hue: number } | { url: string };
+  items: MealItem[];
+  origin: DataOrigin; // 'estimated' (IA) – corrigé par l'opérateur reste 'estimated'
+  correctedByOperator: boolean;
+}
+
+export interface HydrationLog {
+  id: string;
+  operatorId: string;
+  at: ISODateTime;
+  ml: number;
+  origin: DataOrigin;
+}
+
+// ───────────────────────── Ressenti & douleurs ─────────────────────────
+
+export type BodyZone =
+  | 'head'
+  | 'neck'
+  | 'shoulder_l'
+  | 'shoulder_r'
+  | 'chest'
+  | 'upper_back'
+  | 'lower_back'
+  | 'elbow_l'
+  | 'elbow_r'
+  | 'wrist_l'
+  | 'wrist_r'
+  | 'hip_l'
+  | 'hip_r'
+  | 'thigh_l'
+  | 'thigh_r'
+  | 'knee_l'
+  | 'knee_r'
+  | 'calf_l'
+  | 'calf_r'
+  | 'ankle_l'
+  | 'ankle_r';
+
+export interface PainReport {
+  zone: BodyZone;
+  intensity: 1 | 2 | 3 | 4 | 5;
+}
+
+export interface CheckIn {
+  id: string;
+  operatorId: string;
+  date: ISODate;
+  at: ISODateTime;
+  mood?: 1 | 2 | 3 | 4 | 5;
+  pains: PainReport[];
+  /** L'opérateur a explicitement indiqué « aucune douleur ». */
+  noPain?: boolean;
+}
+
+// ───────────────────────── Récupération (blessures) ─────────────────────────
+
+export interface Injury {
+  id: string;
+  operatorId: string;
+  zone: BodyZone;
+  label: string; // ex. « Entorse genou gauche »
+  severity: 1 | 2 | 3; // légère / modérée / sévère
+  occurredOn: ISODate;
+  addedBy: Author;
+  status: 'active' | 'resolved';
+  returnPlanId?: string;
+}
+
+export interface ReturnPhase {
+  id: string;
+  name: string; // « Protéger », « Remobiliser », « Renforcer », « Retour terrain »
+  goal: string;
+  startDate: ISODate;
+  targetDate: ISODate;
+  exerciseIds: string[];
+  status: 'done' | 'current' | 'upcoming';
+}
+
+export interface ReturnPlan {
+  id: string;
+  injuryId: string;
+  operatorId: string;
+  phases: ReturnPhase[];
+  createdBy: Author;
+  updatedAt: ISODateTime;
+}
+
+export interface Exercise {
+  id: string;
+  name: string;
+  zone: BodyZone | 'global';
+  sets: number;
+  reps?: number;
+  holdSec?: number;
+  cue: string;
+  animation: string; // identifiant d'animation/vidéo
+}
+
+export interface ExerciseCompletion {
+  id: string;
+  operatorId: string;
+  exerciseId: string;
+  date: ISODate;
+  at: ISODateTime;
+  painAfter: 0 | 1 | 2 | 3 | 4 | 5;
+}
+
+// ───────────────────────── Journal & calendrier ─────────────────────────
+
+export type EventKind =
+  | 'exercise_done'
+  | 'injury_added'
+  | 'injury_resolved'
+  | 'plan_updated'
+  | 'instruction'
+  | 'checkup'
+  | 'badge'
+  | 'device_paired'
+  | 'note';
+
+export interface TimelineEvent {
+  id: string;
+  operatorId: string;
+  at: ISODateTime;
+  kind: EventKind;
+  title: string;
+  detail?: string;
+  addedBy: Author | { role: 'system' };
+}
+
+export type CalendarKind = 'checkup' | 'staff' | 'training' | 'rehab' | 'plan_milestone';
+
+export interface CalendarItem {
+  id: string;
+  operatorId: string;
+  kind: CalendarKind;
+  title: string;
+  start: ISODateTime;
+  end: ISODateTime;
+  location?: string;
+  addedBy: Author | { role: 'system' };
+  /** Synchronisé vers le calendrier du téléphone (flux ICS). */
+  synced: boolean;
+}
+
+// ───────────────────────── Alertes médecin & audit ─────────────────────────
+
+export type AlertKind =
+  | 'no_data'
+  | 'score_drop'
+  | 'persistent_pain'
+  | 'rehab_not_followed'
+  | 'consent_revoked';
+
+export type AlertLevel = 'info' | 'watch' | 'act';
+
+export interface Alert {
+  id: string;
+  operatorId: string;
+  kind: AlertKind;
+  level: AlertLevel;
+  title: string;
+  detail: string;
+  since: ISODateTime;
+  acknowledgedAt?: ISODateTime;
+}
+
+/** Journal des accès du médecin, consultable par l'opérateur. */
+export interface AccessLogEntry {
+  id: string;
+  operatorId: string;
+  actorId: string;
+  actorRole: Role;
+  action: string; // ex. « Consultation du tableau de bord »
+  at: ISODateTime;
+}
+
+// ───────────────────────── Scores ─────────────────────────
+
+export type ScoreKey = 'sante' | 'physique' | 'sommeil' | 'douleur' | 'fuel';
+
+export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'none';
+
+export interface ScoreFactor {
+  id: string;
+  label: string;
+  /** Sous-score 0-100, null si la donnée manque. */
+  value: number | null;
+  weight: number;
+  /** Impact signé en points sur le score final (positif = fait monter). */
+  impact: number;
+  origin: DataOrigin;
+  hint: string;
+}
+
+export interface ScoreResult {
+  key: ScoreKey;
+  /** null ⇒ afficher « — » (jamais 0). */
+  value: number | null;
+  confidence: { level: ConfidenceLevel; ratio: number; reason?: string };
+  provisional: boolean; // calibration en cours
+  factors: ScoreFactor[];
+}
