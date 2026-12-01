@@ -16,7 +16,9 @@ export const CALIBRATION_DAYS = 7;
 const PRIORS: Partial<Record<ProviderId, CalibrationProfile['factors']>> = {
   garmin: {},
   polar: { hrv: { scale: 1 / 1.1, offset: 0 } },
-  apple_health: { hrv: { scale: 1.6, offset: 0 } }, // SDNN → équivalent RMSSD
+  apple_health: { hrv: { scale: 1.2, offset: 0 } }, // SDNN ponctuel → équivalent RMSSD nocturne (affiné pendant la calibration)
+  whoop: { hrv: { scale: 1 / 1.1, offset: 0 } }, // RMSSD mesuré en sommeil profond, un peu plus haut
+  oura: {}, // RMSSD moyen nocturne : proche du référentiel
   suunto: { hrv: { scale: 0.95, offset: 0 } },
 };
 

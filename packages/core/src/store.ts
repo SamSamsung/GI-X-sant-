@@ -51,7 +51,14 @@ export interface DataStore {
   audit: AuditEntry[];
 }
 
-export const STORE_VERSION = 2;
+/** À incrémenter à chaque changement de structure : les données locales d'une version antérieure sont alors régénérées. */
+export const STORE_VERSION = 3;
+
+/** Vérifie qu'un store chargé (navigateur, fichier) a bien la structure attendue. */
+export function isCompatibleStore(s: unknown): s is DataStore {
+  const x = s as DataStore | null;
+  return !!x && x.version === STORE_VERSION && Array.isArray(x.profiles) && x.profiles.every((p) => p && typeof p === 'object' && 'personal' in p && 'goal' in p);
+}
 
 export const emptyStore = (): DataStore => ({
   version: STORE_VERSION,
@@ -88,10 +95,10 @@ const upsert = <T>(arr: T[], item: T, key: (x: T) => string) => {
 
 /** Fusionne un lot normalisé dans le store (idempotent : un webhook rejoué ne crée pas de doublon). */
 export function mergeBatch(store: DataStore, batch: NormalizedBatch) {
-  batch.sleeps.forEach((s) => upsert(store.sleeps, s, (x) => `${x.operatorId}|${x.date}|${x.nap ? 'nap' : 'night'}`));
-  batch.dailies.forEach((d) =>
-    upsert(store.dailies, d, (x) => `${x.operatorId}|${x.date}`),
-  );
+  // Une entrée par capteur : plusieurs appareils peuvent couvrir la même nuit / le même jour,
+  // l'arbitrage (sources.ts) choisit ensuite la meilleure source par catégorie de données.
+  batch.sleeps.forEach((s) => upsert(store.sleeps, s, (x) => `${x.operatorId}|${x.date}|${x.nap ? 'nap' : 'night'}|${x.deviceId ?? x.provider}`));
+  batch.dailies.forEach((d) => upsert(store.dailies, d, (x) => `${x.operatorId}|${x.date}|${x.deviceId ?? x.provider}`));
   batch.activities.forEach((a) => upsert(store.activities, a, (x) => x.id));
   batch.glucose.forEach((g) => upsert(store.glucose, g, (x) => `${x.operatorId}|${x.date}`));
 }

@@ -64,8 +64,9 @@ function watchFreshness(ctx: OpContext, date: ISODate, dataAge = 0) {
 
 function watchProvisional(ctx: OpContext, date: ISODate) {
   if (date !== ctx.today) return false;
-  const watch = ctx.store.devices.find((d) => d.operatorId === ctx.operatorId && d.kind === 'watch' && d.active);
-  return calibrationStatus(watch, ctx.now)?.inProgress ?? false;
+  // Provisoire si un capteur actif utilisé aujourd'hui (sommeil, cœur ou activité) est en calibration
+  const used = Object.values(ctx.resolution.days.get(date)?.used ?? {});
+  return ctx.store.devices.some((d) => d.operatorId === ctx.operatorId && d.active && d.kind !== 'cgm' && (used.includes(d.id) || !used.length) && (calibrationStatus(d, ctx.now)?.inProgress ?? false));
 }
 
 /**

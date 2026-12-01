@@ -23,7 +23,7 @@ export interface ProviderContext {
 export interface DataProviderAdapter<TPayload = unknown> {
   id: ProviderId;
   label: string;
-  kinds: Array<'watch' | 'cgm'>;
+  kinds: Array<'watch' | 'ring' | 'band' | 'phone' | 'cgm'>;
   /** Mode d'intégration réel côté serveur. */
   transport: 'webhook_push' | 'pull_api' | 'on_device_sdk';
   auth: 'oauth1' | 'oauth2' | 'healthkit' | 'health_connect' | 'partner_api';

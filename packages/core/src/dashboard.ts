@@ -160,7 +160,7 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
   ) as Record<ScoreKey, ScoreCard>;
 
   const devices = store.devices.filter((d) => d.operatorId === operatorId && d.active);
-  const watch = devices.find((d) => d.kind === 'watch');
+  const watch = devices.filter((d) => d.kind !== 'cgm').sort((a, b) => b.pairedAt.localeCompare(a.pairedAt)).find((d) => calibrationStatus(d, now)?.inProgress) ?? devices.find((d) => d.kind === 'watch');
   const h = hoursSince(ctx.lastWatchSync, now);
   const streak = computeStreak(ctx, day);
 

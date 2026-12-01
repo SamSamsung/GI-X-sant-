@@ -259,7 +259,8 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
         origin: 'manual',
         provider: 'manual',
       };
-      if (!cmd.nap) store.sleeps = store.sleeps.filter((x) => !(x.operatorId === operatorId && x.date === s.date && !x.nap));
+      // Les nuits mesurées par les capteurs sont conservées ; la saisie manuelle est prioritaire à l'arbitrage
+      store.sleeps = store.sleeps.filter((x) => !(x.operatorId === operatorId && x.date === s.date && !!x.nap === cmd.nap && x.provider === 'manual'));
       store.sleeps.push(s);
       audit(`${cmd.nap ? 'Sieste' : 'Nuit'} ajoutée : ${fmtMin(min)}`);
       return s;
@@ -312,12 +313,14 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       return null;
     }
     case 'steps.update': {
-      let d = store.dailies.find((x) => x.operatorId === operatorId && x.date === cmd.date);
+      // Correction = entrée manuelle dédiée (prioritaire à l'arbitrage) ; les mesures des capteurs restent intactes
+      const measured = buildContext(store, operatorId, now).dailies.get(cmd.date)?.steps;
+      let d = store.dailies.find((x) => x.operatorId === operatorId && x.date === cmd.date && x.provider === 'manual');
       if (!d) {
         d = { operatorId, date: cmd.date, provider: 'manual', origin: 'manual' };
         store.dailies.push(d);
       }
-      d.edited = edit({ steps: d.steps }, d.edited);
+      d.edited = edit({ steps: measured }, d.edited);
       d.steps = clamp(Math.round(cmd.steps), 0, 100_000);
       audit(`Pas du ${cmd.date} corrigés : ${d.steps.toLocaleString('fr-FR')}`);
       return d;
@@ -677,22 +680,37 @@ export function getHistory(store: DataStore, operatorId: string, kind: HistoryKi
   const byDesc = (a: { at?: string; start?: string }, b: { at?: string; start?: string }) => (b.at ?? b.start ?? '').localeCompare(a.at ?? a.start ?? '');
   const dates = Array.from({ length: days }, (_, i) => addDays(today, -i));
   switch (kind) {
-    case 'forme':
+    case 'forme': {
+      const ctx = buildContext(store, operatorId, now);
+      const devName = (id?: string) => (id && id !== 'manual' ? store.devices.find((d) => d.id === id)?.model ?? id : 'Saisie');
       return {
         kind,
         days: dates.map((date) => {
-          const d = store.dailies.find((x) => x.operatorId === operatorId && x.date === date);
+          const d = ctx.dailies.get(date);
+          const used = ctx.resolution.days.get(date)?.used.activity;
           return {
             date,
             steps: d?.steps ?? null,
-            stepsEdited: !!d?.edited,
+            stepsEdited: used === 'manual',
             stepsOrigin: d?.origin ?? null,
-            activities: store.activities.filter((a) => a.operatorId === operatorId && a.date === date).sort(byDesc),
+            stepsSource: d?.steps !== undefined ? devName(used) : null,
+            activities: (ctx.activities.get(date) ?? []).slice().sort(byDesc).map((a) => ({ ...a, mergedFrom: ctx.resolution.merged.get(a.id)?.length ?? 0 })),
           };
         }),
       };
-    case 'sommeil':
-      return { kind, sessions: store.sleeps.filter((s) => s.operatorId === operatorId && inRange(s.date)).sort(byDesc) };
+    }
+    case 'sommeil': {
+      const ctx = buildContext(store, operatorId, now);
+      const devName = (id?: string) => (id && id !== 'manual' ? store.devices.find((d) => d.id === id)?.model ?? id : 'Saisie');
+      const sessions = [...ctx.sleeps.values(), ...ctx.naps.values()]
+        .filter((x) => inRange(x.date))
+        .map((x) => {
+          const r = ctx.resolution.days.get(x.date);
+          return { ...x, sourceLabel: devName(x.nap ? x.deviceId : r?.used.sleep), heartSourceLabel: x.nap ? null : r?.used.heart && r.used.heart !== r.used.sleep ? devName(r.used.heart) : null, otherSources: x.nap ? 0 : Math.max(0, (r?.candidates.sleep ?? 1) - 1) };
+        })
+        .sort(byDesc);
+      return { kind, sessions };
+    }
     case 'douleur':
       return {
         kind,

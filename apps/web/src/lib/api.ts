@@ -17,6 +17,7 @@ import {
   getProfileView,
   getRecovery,
   getScoreDetail,
+  isCompatibleStore,
   mockNutrition,
   mockRecognize,
   STORE_VERSION,
@@ -158,7 +159,8 @@ class LocalApi implements Api {
     try {
       const raw = localStorage.getItem(KEY);
       const parsed = raw ? (JSON.parse(raw) as { day: string; store: DataStore }) : null;
-      return parsed?.day === new Date().toDateString() ? parsed.store : null;
+      // Données d'une ancienne version (structure différente) ou d'un autre jour : on régénère
+      return parsed?.day === new Date().toDateString() && isCompatibleStore(parsed.store) ? parsed.store : null;
     } catch {
       return null;
     }

@@ -34,12 +34,20 @@ export type ProviderId =
   | 'apple_health'
   | 'health_connect'
   | 'suunto'
+  | 'whoop'
+  | 'oura'
   | 'freestyle_libre'
   | 'dexcom'
   | 'manual'
   | 'ai_vision';
 
-export type DeviceKind = 'watch' | 'cgm';
+/** watch = montre · ring = bague · band = bracelet sans écran (Whoop) · phone = téléphone · cgm = capteur glycémie. */
+export type DeviceKind = 'watch' | 'ring' | 'band' | 'phone' | 'cgm';
+
+/** Catégories de données arbitrées entre capteurs quand l'opérateur en porte plusieurs. */
+export type SourceCategory = 'sleep' | 'heart' | 'activity' | 'workouts';
+/** Source choisie par catégorie : « auto » (règles de priorité) ou l'identifiant d'un appareil. */
+export type SourcePrefs = Record<SourceCategory, 'auto' | string>;
 
 export interface Device {
   id: string;
@@ -134,6 +142,8 @@ export interface OperatorProfile {
   layout: WidgetPref[];
   notifications: { enabled: boolean; maxPerDay: number };
   onboardedAt: ISODateTime | null;
+  /** Arbitrage des sources entre capteurs (absent = tout en automatique). */
+  sources?: SourcePrefs;
 }
 
 export interface DrinkPreset {

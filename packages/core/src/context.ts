@@ -15,6 +15,7 @@ import type {
 } from './types';
 import { computeTargets, type TargetsPlan } from './goals';
 import type { ReturnPhase, Targets } from './types';
+import { resolveSources, type Resolution } from './sources';
 import { toISODate } from './util';
 
 /** Vue indexée des données d'un opérateur, construite une fois par requête. */
@@ -40,6 +41,8 @@ export interface OpContext {
   /** Cibles du jour calculées depuis le profil, l'objectif et l'entraînement réel. */
   targets: Targets;
   plan: TargetsPlan;
+  /** Arbitrage multi-capteurs (source retenue par catégorie et par jour, doublons fusionnés). */
+  resolution: Resolution;
 }
 
 /** Statut d'une phase du Plan de retour, recalculé chaque jour (les dates peuvent être modifiées par le Doc). */
@@ -60,23 +63,25 @@ export function buildContext(store: DataStore, operatorId: string, now = new Dat
   const profile = store.profiles.find((p) => p.userId === operatorId);
   if (!profile) throw new Error(`Profil introuvable : ${operatorId}`);
   const mine = <T extends { operatorId: string }>(xs: T[]) => xs.filter((x) => x.operatorId === operatorId);
-  const sleeps = mine(store.sleeps);
   const devices = mine(store.devices);
-  const watchSyncs = devices.filter((d) => d.kind === 'watch' && d.lastSyncAt).map((d) => d.lastSyncAt!);
+  // Dernière synchro, tous capteurs portés confondus (montre, bague, bracelet, téléphone)
+  const watchSyncs = devices.filter((d) => d.kind !== 'cgm' && d.lastSyncAt).map((d) => d.lastSyncAt!);
+  const resolution = resolveSources(store, operatorId);
+  const days = [...resolution.days.entries()];
   const today = toISODate(now);
   const plans = mine(store.plans);
   for (const pl of plans) for (const ph of pl.phases) ph.status = phaseStatus(ph, today);
-  const plan = computeTargets(profile.personal, profile.goal, mine(store.activities), today);
+  const plan = computeTargets(profile.personal, profile.goal, resolution.activities, today);
   return {
     store,
     operatorId,
     profile,
     now,
     today: toISODate(now),
-    sleeps: new Map(sleeps.filter((s) => !s.nap).map((s) => [s.date, s])),
-    naps: new Map(sleeps.filter((s) => s.nap).map((s) => [s.date, s])),
-    dailies: new Map(mine(store.dailies).map((d) => [d.date, d])),
-    activities: group(mine(store.activities), (a) => a.date),
+    sleeps: new Map(days.filter(([, r]) => r.sleep).map(([d, r]) => [d, r.sleep!])),
+    naps: new Map(days.filter(([, r]) => r.nap).map(([d, r]) => [d, r.nap!])),
+    dailies: new Map(days.filter(([, r]) => r.daily).map(([d, r]) => [d, r.daily!])),
+    activities: group(resolution.activities, (a) => a.date),
     meals: group(
       mine(store.meals).sort((a, b) => a.at.localeCompare(b.at)),
       (m) => m.date,
@@ -89,6 +94,7 @@ export function buildContext(store: DataStore, operatorId: string, now = new Dat
     plans,
     targets: plan.targets,
     plan,
+    resolution,
     lastWatchSync: watchSyncs.sort().at(-1) ?? null,
     hasCgm: devices.some((d) => d.kind === 'cgm' && d.active),
   };
