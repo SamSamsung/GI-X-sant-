@@ -103,7 +103,9 @@ export async function createApi(): Promise<Api> {
   if (!__DEMO__) {
     try {
       const r = await fetch('/api/health', { signal: AbortSignal.timeout(1500) });
-      if (r.ok) return new HttpApi();
+      // Un hébergement statique (Vercel, preview) peut renvoyer index.html : on exige le JSON de l'API.
+      const body = r.ok && (r.headers.get('content-type') ?? '').includes('json') ? await r.json() : null;
+      if (body?.ok === true) return new HttpApi();
     } catch {
       /* pas d'API : mode démo local */
     }

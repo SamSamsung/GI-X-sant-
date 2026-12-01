@@ -20,6 +20,10 @@ Profils de démo :
 - **GHOST** : ne saisit rien, pas de synchro depuis 3 jours.
 - **Doc** : espace staff, à venir au livrable 3.
 
+## Déploiement (Vercel)
+
+`vercel.json` à la racine : `npm run build`, sortie dans `apps/web/dist`. Le site est statique, donc la PWA tourne en mode démo hors-ligne (pas d'API sur Vercel).
+
 ## Structure
 
 ```
