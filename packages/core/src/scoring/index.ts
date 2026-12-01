@@ -12,18 +12,18 @@ import { aggregate, freshnessFactor, type Component } from './common';
 
 export * from './common';
 
-export const SCORE_KEYS: ScoreKey[] = ['sante', 'physique', 'sommeil', 'douleur', 'fuel'];
+export const SCORE_KEYS: ScoreKey[] = ['sante', 'forme', 'sommeil', 'douleur', 'nutrition'];
 
 export const SCORE_META: Record<ScoreKey, { label: string; short: string; explain: string }> = {
   sante: {
     label: 'Santé',
     short: 'SAN',
     explain:
-      "Ta forme globale du jour. On combine ton niveau de stress mesuré par la montre, ton humeur du check-in, et tes scores Sommeil, Douleur et Fuel. Si tu suis un Plan de retour, ta régularité sur les exercices compte aussi.",
+      "Ton état général du jour. On combine ton niveau de stress mesuré par la montre, ton humeur du check-in, et tes scores Sommeil, Douleur et Nutrition. Si tu suis un Plan de retour, ta régularité sur les exercices compte aussi.",
   },
-  physique: {
-    label: 'Physique',
-    short: 'PHY',
+  forme: {
+    label: 'Forme',
+    short: 'FOR',
     explain:
       "Ta capacité à encaisser de l'intensité aujourd'hui. On compare ta variabilité cardiaque (VFC) et ta fréquence au repos de la nuit à ta propre ligne de base, on regarde ton énergie au réveil et l'équilibre entre ta charge des 7 derniers jours et celle des 4 dernières semaines.",
   },
@@ -39,11 +39,11 @@ export const SCORE_META: Record<ScoreKey, { label: string; short: string; explai
     explain:
       "100 = aucune douleur. On part de tes zones signalées au check-in (la plus forte compte le plus, chaque zone en plus retire un peu), de ta Récupération en cours et de ton ressenti après les exercices. Une douleur ancienne pèse de moins en moins.",
   },
-  fuel: {
-    label: 'Fuel',
-    short: 'FUE',
+  nutrition: {
+    label: 'Nutrition',
+    short: 'NUT',
     explain:
-      "Ton carburant : protéines et énergie par rapport à tes objectifs, équilibre glucides/lipides, et hydratation par rapport à ton besoin estimé (activité, chaleur). Aujourd'hui, l'objectif est ramené à l'heure qu'il est.",
+      "Ton alimentation : protéines et énergie par rapport à tes objectifs, équilibre glucides/lipides, et hydratation par rapport à ton besoin estimé (activité, chaleur). Aujourd'hui, l'objectif est ramené à l'heure qu'il est.",
   },
 };
 
@@ -141,7 +141,7 @@ export function scoreSommeil(ctx: OpContext, date: ISODate): ScoreResult {
   return aggregate('sommeil', components, { ...watchFreshness(ctx, date, found?.age ?? 0), provisional: watchProvisional(ctx, date) });
 }
 
-// ───────────────────────── PHYSIQUE ─────────────────────────
+// ───────────────────────── FORME ─────────────────────────
 
 const dailyLoad = (ctx: OpContext, d: ISODate) => (ctx.activities.get(d) ?? []).reduce((a, x) => a + x.load, 0);
 
@@ -162,7 +162,7 @@ export function acwr(ctx: OpContext, date: ISODate) {
   return { acute: round(acute.avg), chronic: round(chronic.avg), ratio: round(acute.avg / chronic.avg, 2) };
 }
 
-export function scorePhysique(ctx: OpContext, date: ISODate): ScoreResult {
+export function scoreForme(ctx: OpContext, date: ISODate): ScoreResult {
   const nightF = recent(ctx.sleeps, date);
   const night = nightF?.v;
   const todayF = recent(ctx.dailies, date);
@@ -190,7 +190,7 @@ export function scorePhysique(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'load', label: 'Équilibre de charge', weight: 25, value: loadS, origin: 'auto', hint: a ? `Charge 7 j / 28 j = ${String(a.ratio).replace('.', ',')} (zone idéale 0,8 – 1,3)` : 'Historique insuffisant' },
     { id: 'steps', label: 'Activité d\'hier', weight: 10, value: stepsS, origin: 'auto', hint: steps !== undefined ? `${steps.toLocaleString('fr-FR')} pas` : '—' },
   ];
-  return aggregate('physique', components, { ...watchFreshness(ctx, date, dataAge), provisional: watchProvisional(ctx, date) });
+  return aggregate('forme', components, { ...watchFreshness(ctx, date, dataAge), provisional: watchProvisional(ctx, date) });
 }
 
 // ───────────────────────── DOULEUR ─────────────────────────
@@ -251,9 +251,9 @@ export function scoreDouleur(ctx: OpContext, date: ISODate): ScoreResult {
   });
 }
 
-// ───────────────────────── FUEL ─────────────────────────
+// ───────────────────────── NUTRITION ─────────────────────────
 
-export function scoreFuel(ctx: OpContext, date: ISODate): ScoreResult {
+export function scoreNutrition(ctx: OpContext, date: ISODate): ScoreResult {
   const meals = ctx.meals.get(date) ?? [];
   const t = ctx.profile.targets;
   const frac = dayFraction(ctx, date);
@@ -281,7 +281,7 @@ export function scoreFuel(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'macros', label: 'Équilibre glucides / lipides', weight: 20, value: macroS, origin: 'estimated', hint: hasMeals ? `G ${Math.round(tot.carbsG)} g · L ${Math.round(tot.fatG)} g` : '—' },
     { id: 'hydration', label: 'Hydratation', weight: 30, value: hydS, origin: 'estimated', hint: hyd.drunkMl ? `${hyd.bottles} gourde${hyd.bottles > 1 ? 's' : ''} · besoin estimé ${(hyd.needMl / 1000).toFixed(1).replace('.', ',')} L` : 'Aucune gourde notée' },
   ];
-  return aggregate('fuel', components, { freshness: 1, provisional: false });
+  return aggregate('nutrition', components, { freshness: 1, provisional: false });
 }
 
 // ───────────────────────── SANTÉ ─────────────────────────
@@ -289,7 +289,7 @@ export function scoreFuel(ctx: OpContext, date: ISODate): ScoreResult {
 export function scoreSante(ctx: OpContext, date: ISODate, parts?: Partial<Record<ScoreKey, ScoreResult>>): ScoreResult {
   const sommeil = parts?.sommeil ?? scoreSommeil(ctx, date);
   const douleur = parts?.douleur ?? scoreDouleur(ctx, date);
-  const fuel = parts?.fuel ?? scoreFuel(ctx, date);
+  const nutrition = parts?.nutrition ?? scoreNutrition(ctx, date);
   const stressF = recent(ctx.dailies, addDays(date, -1));
   const stressRaw = stressF?.v.avgStress ?? ctx.dailies.get(date)?.avgStress;
   const mood = ctx.checkins.find((c) => c.date <= date && daysBetween(c.date, date) <= 1 && c.mood)?.mood;
@@ -315,7 +315,7 @@ export function scoreSante(ctx: OpContext, date: ISODate, parts?: Partial<Record
     { id: 'mood', label: 'Humeur', weight: 15, value: mood ? (mood - 1) * 25 : null, origin: 'manual', hint: mood ? 'Donnée au check-in' : 'Facultatif : check-in du matin' },
     { id: 'sommeil', label: 'Sommeil', weight: 20, value: sommeil.value, origin: 'auto', hint: 'Score Sommeil' },
     { id: 'douleur', label: 'Douleur', weight: 15, value: douleur.value, origin: 'manual', hint: 'Score Douleur' },
-    { id: 'fuel', label: 'Fuel', weight: 10, value: fuel.value, origin: 'estimated', hint: 'Score Fuel' },
+    { id: 'nutrition', label: 'Nutrition', weight: 10, value: nutrition.value, origin: 'estimated', hint: 'Score Nutrition' },
     { id: 'rehab', label: 'Plan de retour suivi', weight: 15, value: rehab, origin: 'manual', hint: plan ? 'Exercices validés sur 7 jours' : '—' },
   ];
   return aggregate('sante', components, { ...watchFreshness(ctx, date, stressF?.age ?? 0), provisional: sommeil.provisional });
@@ -325,11 +325,11 @@ export function scoreSante(ctx: OpContext, date: ISODate, parts?: Partial<Record
 
 export function scoresForDate(ctx: OpContext, date: ISODate): Record<ScoreKey, ScoreResult> {
   const sommeil = scoreSommeil(ctx, date);
-  const physique = scorePhysique(ctx, date);
+  const forme = scoreForme(ctx, date);
   const douleur = scoreDouleur(ctx, date);
-  const fuel = scoreFuel(ctx, date);
-  const sante = scoreSante(ctx, date, { sommeil, douleur, fuel });
-  return { sante, physique, sommeil, douleur, fuel };
+  const nutrition = scoreNutrition(ctx, date);
+  const sante = scoreSante(ctx, date, { sommeil, douleur, nutrition });
+  return { sante, forme, sommeil, douleur, nutrition };
 }
 
 export type TrendDir = 'up' | 'down' | 'flat';

@@ -384,7 +384,7 @@ export interface AccessLogEntry {
 
 // ───────────────────────── Scores ─────────────────────────
 
-export type ScoreKey = 'sante' | 'physique' | 'sommeil' | 'douleur' | 'fuel';
+export type ScoreKey = 'sante' | 'forme' | 'sommeil' | 'douleur' | 'nutrition';
 
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'none';
 

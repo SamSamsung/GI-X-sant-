@@ -8,7 +8,7 @@ import { Sheet } from '../components/Sheet';
 import { haptic } from '../lib/ui';
 
 export const WIDGET_LABEL: Record<WidgetId, { name: string; hint: string }> = {
-  scores: { name: 'Scores', hint: 'Santé, Physique, Sommeil, Douleur, Fuel' },
+  scores: { name: 'Scores', hint: 'Santé, Forme, Sommeil, Douleur, Nutrition' },
   checkin: { name: 'Check-in du matin', hint: 'Humeur + douleur en 10 s' },
   glucose: { name: 'Glycémie', hint: 'Courbe du jour et repas' },
   sleep: { name: 'Sommeil', hint: 'Phases de la nuit' },

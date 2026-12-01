@@ -143,7 +143,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             <Watch size={22} aria-hidden />
             <div style={{ flex: 1 }}>
               <strong>Calibration en cours : jour {d.calibration.day}/{d.calibration.total}</strong>
-              <div>{d.calibration.deviceLabel} apprend ta ligne de base. Sommeil et Physique sont provisoires.</div>
+              <div>{d.calibration.deviceLabel} apprend ta ligne de base. Sommeil et Forme sont provisoires.</div>
               <div className="calib-dots" aria-hidden>
                 {Array.from({ length: d.calibration.total }, (_, i) => <i key={i} className={i < d.calibration!.day ? 'on' : ''} />)}
               </div>

@@ -21,7 +21,7 @@ test('les 3 profils produisent un tableau de bord', () => {
 test('GHOST : pas de sync depuis 3 jours → confiance faible, aucune valeur 0 inventée', () => {
   const d = buildDashboard(store, DEMO_IDS.thomas, now);
   assert.ok(d.sync.hoursSince > 48);
-  assert.equal(d.scores.fuel.value, null);
+  assert.equal(d.scores.nutrition.value, null);
   assert.equal(d.scores.douleur.value, null);
   assert.equal(d.sleep, null);
 });

@@ -21,7 +21,7 @@ function Trend({ s }: { s: DashboardDTO['scores'][ScoreKey] }) {
 
 export function ScoresWidget({ d, onOpen }: { d: DashboardDTO; onOpen: (k: ScoreKey) => void }) {
   const hero = d.scores.sante;
-  const others: ScoreKey[] = ['physique', 'sommeil', 'douleur', 'fuel'];
+  const others: ScoreKey[] = ['forme', 'sommeil', 'douleur', 'nutrition'];
   const open = (k: ScoreKey) => {
     haptic(8);
     onOpen(k);
