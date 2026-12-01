@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { C } from '../lib/theme';
+import { C, scoreColor, scoreZone } from '../lib/theme';
 import { useCountUp } from '../lib/ui';
 
 interface Props {
@@ -11,10 +11,12 @@ interface Props {
   label?: string;
   /** Anneau blanc pour un fond rouge (ex. carte d'en-tête du détail). */
   onRed?: boolean;
+  /** Valeur qui fixe la couleur si elle diffère de la note affichée (ex. protéines : rythme vs heure). */
+  colorValue?: number | null;
 }
 
 /** Anneau animé : remplissage + compteur. `null` affiche « — » (jamais 0). */
-export function ScoreRing({ value, size, stroke, delay = 0, provisional, label, onRed }: Props) {
+export function ScoreRing({ value, size, stroke, delay = 0, provisional, label, onRed, colorValue }: Props) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const [shown, setShown] = useState(0);
@@ -24,8 +26,12 @@ export function ScoreRing({ value, size, stroke, delay = 0, provisional, label, 
   }, [value, delay]);
   const n = useCountUp(value, 1200, delay);
   const big = size >= 120;
+  // La couleur suit le compteur animé : le dégradé défile pendant le remplissage et quand la note baisse.
+  const target = colorValue ?? value;
+  const ratio = value && target !== null && target !== undefined ? target / value : 1;
+  const arc = onRed ? '#fff' : scoreColor(n * ratio);
   return (
-    <div style={{ position: 'relative', width: size, height: size }} role="img" aria-label={`${label ?? 'Score'} : ${value === null ? 'pas de donnée' : `${value} sur 100`}${provisional ? ', provisoire' : ''}`}>
+    <div style={{ position: 'relative', width: size, height: size }} role="img" aria-label={`${label ?? 'Score'} : ${value === null ? 'pas de donnée' : `${value} sur 100, ${scoreZone(target ?? value)}`}${provisional ? ', provisoire' : ''}`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ transform: 'rotate(-90deg)' }} aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={onRed ? "rgba(255,255,255,0.25)" : C.track} strokeWidth={stroke} />
         {value !== null && (
@@ -34,7 +40,7 @@ export function ScoreRing({ value, size, stroke, delay = 0, provisional, label, 
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={onRed ? "#fff" : C.red}
+            stroke={arc}
             strokeOpacity={provisional ? 0.5 : 1}
             strokeWidth={stroke}
             strokeLinecap="round"

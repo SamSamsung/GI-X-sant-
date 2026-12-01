@@ -9,7 +9,7 @@ export function ProteinWidget({ d }: { d: DashboardDTO }) {
   return (
     <section className="widget" aria-label="Objectif protéines">
       <div className="big-circle">
-        <ScoreRing value={pct === null ? null : Math.min(100, pct)} size={112} stroke={10} label="Protéines" />
+        <ScoreRing value={pct === null ? null : Math.min(100, pct)} colorValue={pct === null ? null : Math.min(100, pct / d.intake.dayFraction)} size={112} stroke={10} label="Protéines" />
         <div>
           <div className="num" style={{ fontSize: 52, fontWeight: 700, lineHeight: 0.95 }}>
             {pct === null ? '—' : `${pct} %`}

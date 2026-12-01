@@ -1,14 +1,14 @@
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { ScoreKey } from '@gix/core';
 import { CONF_LABEL } from '../components/Confidence';
 import { ScoreRing } from '../components/ScoreRing';
 import { originLabel, Source } from '../components/Source';
 import type { Api, ScoreDetail as Detail } from '../lib/api';
-import { C } from '../lib/theme';
+import { C, SCORE_STOPS, scoreColor, scoreZone } from '../lib/theme';
 
-/** Détail d'un score : 30 jours, facteurs qui font monter/baisser, explication simple. Écran sombre, accent rouge. */
+/** Détail d'un score : 30 jours, facteurs qui font monter/baisser, explication simple. Les notes suivent le dégradé vert → jaune → orange → rouge. */
 export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: string; scoreKey: ScoreKey; onBack: () => void }) {
   const [d, setD] = useState<Detail | null>(null);
   useEffect(() => {
@@ -41,6 +41,20 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
           </div>
         </div>
 
+        <div className="card" aria-label={t.value === null ? 'Pas de note aujourd’hui' : `Note ${t.value} sur 100, ${scoreZone(t.value)}`}>
+          <div style={{ position: 'relative', height: 12, borderRadius: 6, background: `linear-gradient(90deg, ${SCORE_STOPS.map(([x, c]) => `${c} ${x}%`).join(', ')})` }}>
+            {t.value !== null && (
+              <span style={{ position: 'absolute', left: `${t.value}%`, top: -5, width: 22, height: 22, marginLeft: -11, borderRadius: '50%', background: scoreColor(t.value), border: '3px solid #fff', boxShadow: '0 1px 4px rgba(23,18,15,.3)' }} />
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '45fr 20fr 15fr 20fr', marginTop: 8, fontSize: 12 }} className="muted">
+            <span>Rouge &lt; 45</span>
+            <span>Orange</span>
+            <span>Jaune</span>
+            <span style={{ textAlign: 'right' }}>Vert ≥ 80</span>
+          </div>
+        </div>
+
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <strong className="card-title">30 jours</strong>
@@ -48,17 +62,11 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
           </div>
           <div style={{ height: 170, marginTop: 8, marginLeft: -12 }}>
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }}>
-                <defs>
-                  <linearGradient id="sfill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={C.red} stopOpacity={0.25} />
-                    <stop offset="100%" stopColor={C.red} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
+              <BarChart data={data} margin={{ top: 8, right: 6, bottom: 0, left: 0 }} barCategoryGap={2}>
                 <XAxis dataKey="label" tick={{ fill: C.ink3, fontSize: 11 }} axisLine={false} tickLine={false} interval={6} />
                 <YAxis domain={[0, 100]} ticks={[0, 50, 100]} tick={{ fill: C.ink3, fontSize: 11 }} axisLine={false} tickLine={false} width={34} />
                 <Tooltip
-                  cursor={{ stroke: C.ink, strokeOpacity: 0.4, strokeDasharray: '3 3' }}
+                  cursor={{ fill: C.ink, fillOpacity: 0.06 }}
                   content={({ active, payload }) =>
                     active && payload?.length ? (
                       <div style={{ background: C.ink, color: '#fff', padding: '6px 10px', borderRadius: 10, fontSize: 12 }}>
@@ -67,11 +75,15 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
                     ) : null
                   }
                 />
-                <Area type="monotone" dataKey="v" stroke={C.red} strokeWidth={2} fill="url(#sfill)" connectNulls={false} dot={false} activeDot={{ r: 5, fill: C.red, stroke: '#fff', strokeWidth: 2 }} />
-              </AreaChart>
+                <Bar dataKey="v" radius={[4, 4, 0, 0]} isAnimationActive animationDuration={900}>
+                  {data.map((p) => (
+                    <Cell key={p.date} fill={p.v === null ? 'transparent' : scoreColor(p.v)} />
+                  ))}
+                </Bar>
+              </BarChart>
             </ResponsiveContainer>
           </div>
-          {d.history.some((h) => h.value === null) && <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>Les trous dans la courbe = jours sans donnée (affichés « — », jamais 0).</p>}
+          {d.history.some((h) => h.value === null) && <p className="muted" style={{ fontSize: 12, margin: '6px 0 0' }}>Les jours vides = pas de donnée (affichés « — », jamais 0).</p>}
         </div>
 
         <div className="card">

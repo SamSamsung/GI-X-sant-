@@ -6,6 +6,7 @@
 | 5e score | **Fuel** = nutrition (70 %) + hydratation (30 %). |
 | Back-end | API Node/TypeScript (Fastify) réelle, gratuite, qui tourne en local. Stockage en mémoire pour le prototype. |
 | Fond de l'app | **Beige sobre** (`#F3EEE6`), cartes blanches, texte presque noir, rouge `#D7141A` en accent : anneaux, barres, action « Photo repas ». Il remplace le fond « entièrement rouge » du brief initial, à la demande. Le même fond s'applique à toute l'app, par cohérence. |
+| Couleur des notes | Chaque anneau noté prend une couleur selon la note, en **dégradé continu** : vert (≥ 80), jaune (≈ 65-80), orange (≈ 45-65), rouge (< 45). Ces anneaux sont les 5 scores, le % de protéines et le détail d'un score. La couleur suit le compteur animé. L'anneau protéines est coloré selon le rythme (objectif ramené à l'heure). La zone est aussi donnée en texte pour les lecteurs d'écran. |
 | IA repas | **Mock gratuit** : un adaptateur « vision » renvoie des détections réalistes. L'interface est prête pour brancher un vrai modèle plus tard, payant ou auto-hébergé. |
 
 ## Hypothèses (modifiables)
