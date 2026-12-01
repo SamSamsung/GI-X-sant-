@@ -5,8 +5,8 @@
 |---|---|
 | 5e score | **Fuel** = nutrition (70 %) + hydratation (30 %). |
 | Back-end | API Node/TypeScript (Fastify) réelle, gratuite, qui tourne en local. Stockage en mémoire pour le prototype. |
-| Fond de l'app | **Beige sobre** (`#F3EEE6`), cartes blanches, texte presque noir, rouge `#D7141A` en accent : anneaux, barres, action « Photo repas ». Il remplace le fond « entièrement rouge » du brief initial, à la demande. Le même fond s'applique à toute l'app, par cohérence. |
-| Couleur des notes | Chaque anneau noté prend une couleur selon la note, en **dégradé continu** : vert (≥ 80), jaune (≈ 65-80), orange (≈ 45-65), rouge (< 45). Ces anneaux sont les 5 scores, le % de protéines et le détail d'un score. La couleur suit le compteur animé. L'anneau protéines est coloré selon le rythme (objectif ramené à l'heure). La zone est aussi donnée en texte pour les lecteurs d'écran. |
+| Style visuel | **Sobre, orienté santé** (remplace le style « sport » rouge et noir du brief, à la demande). Fond clair `#F5F7F5`, cartes blanches, texte ardoise `#1D2A2E`, une seule couleur de marque vert sauge `#2B7A6F` (pas de bleu clinique). Typographie Inter en graisses légères, titres en minuscules, plus de capitales ni de police condensée. Salutation par le prénom (« Bonjour Lucas »). Nom de l'app : GIX Santé. |
+| Couleur des notes | Chaque anneau noté prend une couleur selon la note, en **dégradé continu** : vert (≥ 80), jaune (≈ 65-80), orange (≈ 45-65), rouge (< 45), dans des teintes adoucies. Ces anneaux sont les 5 scores, le % de protéines et le détail d'un score. La couleur suit le compteur animé. L'anneau protéines est coloré selon le rythme (objectif ramené à l'heure). La zone est aussi donnée en texte pour les lecteurs d'écran. |
 | IA repas | **Mock gratuit** : un adaptateur « vision » renvoie des détections réalistes. L'interface est prête pour brancher un vrai modèle plus tard, payant ou auto-hébergé. |
 
 ## Hypothèses (modifiables)
@@ -22,6 +22,6 @@
 10. **Glycémie** : zone cible par défaut de 0,70 à 1,10 g/L, que le staff pourra régler. Sans capteur, la courbe est un « impact estimé » en 3 niveaux, sans aucune valeur en g/L.
 11. **Données fictives** : contexte de déploiement en zone chaude (21-33 °C), pour faire ressortir le besoin d'hydratation. Le prototype ne couvre que 30 jours d'historique, donc les séries plafonnent à 30.
 12. **Calendrier du téléphone** : la synchronisation passe par un abonnement ICS privé (Google, Apple et Outlook savent tous s'abonner). Les rappels sont fixés la veille et 1 h avant les Check-up et Séances staff.
-13. **Couleurs** : le rouge est la couleur de marque, il ne signale jamais un danger. Une alerte s'affiche dans un encart ambre (`#FFC93C`) avec icône noire. Le petit texte rouge utilise `#A50F15` pour le contraste AA. Barre de statut du téléphone : beige (`theme-color`).
+13. **Couleurs** : le vert sauge est réservé à la marque (boutons, barres, navigation). Le dégradé vert → rouge ne sert qu'aux notes. Une alerte s'affiche dans un encart ambre doux avec icône ambre. Barre de statut du téléphone : fond clair (`theme-color`).
 14. **Mode démo hors-ligne** : la PWA embarque le même moteur que l'API. Sans serveur, elle tourne seule dans le navigateur, avec un stockage local de commodité.
-15. **Polices** : Barlow Condensed et Inter, auto-hébergées (pas de Google Fonts), pour qu'aucune donnée de navigation ne parte vers un tiers.
+15. **Police** : Inter seule, auto-hébergée (pas de Google Fonts), pour qu'aucune donnée de navigation ne parte vers un tiers.

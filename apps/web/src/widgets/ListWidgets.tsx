@@ -94,7 +94,7 @@ export function CalendarWidget({ d, icsUrl }: { d: DashboardDTO; icsUrl: () => P
     const url = await icsUrl();
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'performance.ics';
+    a.download = 'gix-sante.ics';
     a.click();
   };
 

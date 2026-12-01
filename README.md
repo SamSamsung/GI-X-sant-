@@ -1,6 +1,6 @@
-# GIX Performance (prototype)
+# GIX Santé (prototype)
 
-Application web mobile-first de **performance sportive** pour opérateurs, avec un suivi santé en arrière-plan, partagé avec le staff médical après consentement explicite.
+Application web mobile-first de **suivi santé** pour opérateurs, au style sobre, partagé avec le staff médical après consentement explicite.
 
 ## Lancer
 
@@ -19,6 +19,10 @@ Profils de démo :
 - **ATLAS** : entorse du genou en Plan de retour, nouvelle montre Polar en calibration (jour 5/7).
 - **GHOST** : ne saisit rien, pas de synchro depuis 3 jours.
 - **Doc** : espace staff, à venir au livrable 3.
+
+## Branche
+
+Tout le travail se fait directement sur la branche principale `claude/determined-shannon-4ibg1o`, déployée en production sur `gixsante.vercel.app`.
 
 ## Déploiement (Vercel)
 
@@ -45,7 +49,7 @@ docs/           arborescence, parcours, hypothèses
 
 ## Avancement des livrables
 1. ✅ Arborescence et parcours : `docs/01-arborescence-parcours.md`
-2. ✅ Tableau de bord complet (fond beige sobre, rouge en accent), avec données fictives (+ détail d'un score, check-in, personnalisation)
+2. ✅ Tableau de bord complet (style sobre « santé », notes colorées vert → rouge), avec données fictives (+ détail d'un score, check-in, personnalisation)
 3. ⏳ Photo repas IA, espace médecin, onboarding
 4. ⏳ Document modèle de données et formules (le code de référence existe déjà dans `packages/core/src/scoring`)
 5. ⏳ Règles « absence de données » et alertes médecin

@@ -22,7 +22,7 @@ export function SleepWidget({ d }: { d: DashboardDTO }) {
             <Moon size={18} aria-hidden /> Sommeil
           </span>
         </div>
-        <div className="num" style={{ fontSize: 40, fontWeight: 700 }}>—</div>
+        <div className="num" style={{ fontSize: 40, fontWeight: 600 }}>—</div>
         <p className="w-sub" style={{ margin: 0 }}>La nuit dernière n'est pas encore arrivée. Elle se remplira toute seule à la prochaine synchro de ta montre.</p>
       </section>
     );
@@ -53,7 +53,7 @@ export function SleepWidget({ d }: { d: DashboardDTO }) {
         </span>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, marginBottom: 10 }}>
-        <span className="num" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1 }}>{fmtHm(s.asleepMin)}</span>
+        <span className="num" style={{ fontSize: 32, fontWeight: 600, lineHeight: 1 }}>{fmtHm(s.asleepMin)}</span>
         <span className="w-sub">
           score <strong className="num" style={{ fontSize: 20, color: C.ink }}>{s.score ?? '—'}</strong>
           {s.provisional && <span className="prov" style={{ marginLeft: 6 }}>Provisoire</span>}
@@ -72,7 +72,7 @@ export function SleepWidget({ d }: { d: DashboardDTO }) {
           <path d={path} fill="none" stroke={C.ink} strokeOpacity={0.3} strokeWidth={1} vectorEffect="non-scaling-stroke" />
           {s.segments.map((seg, i) => {
             const lane = LANES.find((l) => l.stage === seg.stage)!;
-            return <rect key={i} x={x(seg.start)} y={laneY(seg.stage) + 4} width={Math.max(1.5, x(seg.end) - x(seg.start))} height={laneH - 8} rx={3} fill={lane.stage === 'deep' ? C.red : C.ink} fillOpacity={lane.opacity} />;
+            return <rect key={i} x={x(seg.start)} y={laneY(seg.stage) + 4} width={Math.max(1.5, x(seg.end) - x(seg.start))} height={laneH - 8} rx={3} fill={lane.stage === 'deep' ? C.primary : C.ink} fillOpacity={lane.opacity} />;
           })}
         </svg>
       </div>
@@ -84,7 +84,7 @@ export function SleepWidget({ d }: { d: DashboardDTO }) {
           ['Éveil', tot.awake],
         ].map(([l, v]) => (
           <div key={l as string}>
-            <div className="num" style={{ fontSize: 20, fontWeight: 700 }}>{fmtHm(v as number).replace(' h ', 'h')}</div>
+            <div className="num" style={{ fontSize: 16, fontWeight: 600 }}>{fmtHm(v as number).replace(' h ', 'h')}</div>
             <div className="w-sub">{l}</div>
           </div>
         ))}

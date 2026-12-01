@@ -11,7 +11,7 @@ export const MOODS = [
   { v: 2, e: '😕', l: 'Bof' },
   { v: 3, e: '😐', l: 'Correct' },
   { v: 4, e: '🙂', l: 'Bien' },
-  { v: 5, e: '🔥', l: 'Au top' },
+  { v: 5, e: '😄', l: 'Au top' },
 ] as const;
 
 type Mood = 1 | 2 | 3 | 4 | 5;

@@ -7,8 +7,8 @@ import type { CalendarItem } from './types';
 const fmt = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 
-export function toICS(items: CalendarItem[], calName = 'Performance'): string {
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GIX//Performance//FR', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(calName)}`];
+export function toICS(items: CalendarItem[], calName = 'GIX Santé'): string {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//GIX//Sante//FR', 'CALSCALE:GREGORIAN', `X-WR-CALNAME:${esc(calName)}`];
   const stamp = fmt(new Date().toISOString());
   for (const i of items) {
     lines.push(

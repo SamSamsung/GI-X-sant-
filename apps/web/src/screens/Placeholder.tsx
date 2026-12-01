@@ -11,7 +11,7 @@ const COPY: Record<Exclude<Tab, 'home'>, { title: string; text: string }> = {
 
 export function Placeholder({ tab, onTab }: { tab: Exclude<Tab, 'home'>; onTab: (t: Tab) => void }) {
   useEffect(() => {
-    setThemeColor('#F3EEE6');
+    setThemeColor('#F5F7F5');
   }, []);
   return (
     <div className="screen sub">

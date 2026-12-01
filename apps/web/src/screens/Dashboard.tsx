@@ -34,7 +34,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
 
   const load = useCallback(() => api.dashboard(opId).then(setD), [api, opId]);
   useEffect(() => {
-    setThemeColor('#F3EEE6');
+    setThemeColor('#F5F7F5');
     load();
   }, [load]);
   useEffect(() => {
@@ -96,7 +96,6 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
         <header className="topbar">
           <div className="hello">
             <small>{dateLabel}</small>
-            <strong>Salut {d.operator.callsign ?? d.operator.firstName}</strong>
           </div>
           <div className="chips">
             <button className="chip" onClick={() => setBadges(true)} aria-label={`Série de ${d.streak.days} jours, ${earned.length} badges. Voir les badges`}>
@@ -114,6 +113,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             </button>
           </div>
         </header>
+        <h1 className="greet">Bonjour {d.operator.firstName}</h1>
 
         <div className="statusline">
           <span className="pill">
@@ -164,7 +164,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             <button className={`btn light ${bump ? 'bump' : ''}`} onClick={addBottle} aria-label={`Ajouter une gourde de ${d.intake.hydration.bottleMl} mL`}>
               <Plus size={18} aria-hidden /> 1 gourde
             </button>
-            <button className="btn red" onClick={() => { haptic(10); onPhoto(); }}>
+            <button className="btn primary-fill" onClick={() => { haptic(10); onPhoto(); }}>
               <Camera size={18} aria-hidden /> Photo repas
             </button>
           </div>
@@ -209,14 +209,14 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
             const Icon = BADGE_ICON[b.icon] ?? Award;
             return (
               <div key={b.id} className="card-soft" style={{ display: 'grid', gridTemplateColumns: '44px 1fr auto', gap: 12, alignItems: 'center', marginBottom: 0, opacity: b.earnedAt ? 1 : 0.85 }}>
-                <span style={{ width: 44, height: 44, borderRadius: '50%', display: 'grid', placeItems: 'center', background: b.earnedAt ? 'var(--red)' : 'var(--track)', color: b.earnedAt ? '#fff' : 'var(--ink-2)' }}>
+                <span style={{ width: 44, height: 44, borderRadius: '50%', display: 'grid', placeItems: 'center', background: b.earnedAt ? 'var(--primary)' : 'var(--track)', color: b.earnedAt ? '#fff' : 'var(--ink-2)' }}>
                   <Icon size={20} aria-hidden />
                 </span>
                 <div>
-                  <div style={{ fontWeight: 700 }}>{b.label}</div>
+                  <div style={{ fontWeight: 600 }}>{b.label}</div>
                   {b.progress !== undefined && (
                     <div className="impact" style={{ marginTop: 6 }}>
-                      <span style={{ left: 0, width: `${b.progress * 100}%`, background: 'var(--red)' }} />
+                      <span style={{ left: 0, width: `${b.progress * 100}%`, background: 'var(--primary)' }} />
                     </div>
                   )}
                 </div>

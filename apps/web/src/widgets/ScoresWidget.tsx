@@ -31,9 +31,9 @@ export function ScoresWidget({ d, onOpen }: { d: DashboardDTO; onOpen: (k: Score
     <section className="widget flush" aria-label="Scores du jour">
       <div className="hero">
         <button className="ring-btn" onClick={() => open('sante')} aria-label={`Score Santé ${hero.value ?? 'non disponible'}, ouvrir le détail`}>
-          <ScoreRing value={hero.value} size={168} stroke={14} provisional={hero.provisional} label="Santé" />
+          <ScoreRing value={hero.value} size={164} stroke={10} provisional={hero.provisional} label="Santé" />
           <span className="ring-meta" style={{ marginTop: 6 }}>
-            <span className="ring-label" style={{ fontSize: 17 }}>Santé</span>
+            <span className="ring-label" style={{ fontSize: 15, fontWeight: 600, color: 'var(--ink)' }}>Santé</span>
             <Trend s={hero} />
             <Confidence level={hero.confidence.level} />
             {hero.provisional && <span className="prov">Provisoire</span>}
@@ -45,7 +45,7 @@ export function ScoresWidget({ d, onOpen }: { d: DashboardDTO; onOpen: (k: Score
           const s = d.scores[k];
           return (
             <button key={k} className="ring-btn" onClick={() => open(k)} aria-label={`Score ${SCORE_META[k].label} ${s.value ?? 'non disponible'}, ouvrir le détail`}>
-              <ScoreRing value={s.value} size={70} stroke={7} delay={120 * (i + 1)} provisional={s.provisional} label={SCORE_META[k].label} />
+              <ScoreRing value={s.value} size={68} stroke={5} delay={120 * (i + 1)} provisional={s.provisional} label={SCORE_META[k].label} />
               <span className="ring-label">{SCORE_META[k].label}</span>
               <span className="ring-meta">
                 <Trend s={s} />

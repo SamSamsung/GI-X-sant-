@@ -35,7 +35,7 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
           <ScoreRing value={t.value} size={116} stroke={11} provisional={t.provisional} label={d.meta.label} />
           <div>
             <div className="muted" style={{ fontSize: 13 }}>Fiabilité</div>
-            <div className="num" style={{ fontSize: 26, fontWeight: 700, textTransform: 'uppercase' }}>{CONF_LABEL[t.confidence.level]}</div>
+            <div style={{ fontSize: 22, fontWeight: 600, textTransform: 'capitalize' }}>{CONF_LABEL[t.confidence.level]}</div>
             {t.confidence.reason && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>{t.confidence.reason}</div>}
             {t.provisional && <span className="prov" style={{ display: 'inline-block', marginTop: 8 }}>Provisoire · calibration</span>}
           </div>
@@ -106,7 +106,7 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
                         style={{
                           left: f.impact >= 0 ? '50%' : `${50 - (50 * Math.abs(f.impact)) / maxImpact}%`,
                           width: `${(50 * Math.abs(f.impact)) / maxImpact}%`,
-                          background: f.impact >= 0 ? C.ink : C.red,
+                          background: f.impact >= 0 ? C.primary : '#C0443C',
                         }}
                       />
                     )}
@@ -119,7 +119,7 @@ export function ScoreDetail({ api, opId, scoreKey, onBack }: { api: Api; opId: s
             ))}
           </div>
           <p className="muted" style={{ fontSize: 12, margin: '10px 0 0' }}>
-            Barre noire = fait monter le score, barre rouge = le fait baisser. Icônes : {originLabel('auto')}, {originLabel('estimated')}, {originLabel('manual')}.
+            Barre verte = fait monter le score, barre rouge = le fait baisser. Icônes : {originLabel('auto')}, {originLabel('estimated')}, {originLabel('manual')}.
           </p>
         </div>
 

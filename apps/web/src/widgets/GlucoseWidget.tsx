@@ -47,11 +47,11 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
       {isCgm && g.mode === 'cgm' && (
         <div style={{ display: 'flex', gap: 18, marginBottom: 6 }}>
           <div>
-            <div className="num" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1 }}>{g.last !== undefined ? fmtGL(g.last) : '—'}</div>
+            <div className="num" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1 }}>{g.last !== undefined ? fmtGL(g.last) : '—'}</div>
             <div className="w-sub">g/L maintenant</div>
           </div>
           <div>
-            <div className="num" style={{ fontSize: 32, fontWeight: 700, lineHeight: 1 }}>{g.timeInRange ?? '—'}<span style={{ fontSize: 18 }}> %</span></div>
+            <div className="num" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1 }}>{g.timeInRange ?? '—'}<span style={{ fontSize: 18 }}> %</span></div>
             <div className="w-sub">dans la zone cible</div>
           </div>
         </div>
@@ -68,8 +68,8 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
           <AreaChart data={data} margin={{ top: 18, right: 8, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id="gfill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={C.red} stopOpacity={0.22} />
-                <stop offset="100%" stopColor={C.red} stopOpacity={0} />
+                <stop offset="0%" stopColor={C.primary} stopOpacity={0.22} />
+                <stop offset="100%" stopColor={C.primary} stopOpacity={0} />
               </linearGradient>
             </defs>
             {isCgm && g.mode === 'cgm' ? (
@@ -110,7 +110,7 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
                 );
               }}
             />
-            <Area type="monotone" dataKey="v" stroke={C.red} strokeWidth={2} fill="url(#gfill)" isAnimationActive animationDuration={1200} dot={false} activeDot={{ r: 5, fill: C.red, stroke: '#fff', strokeWidth: 2 }} />
+            <Area type="monotone" dataKey="v" stroke={C.primary} strokeWidth={2} fill="url(#gfill)" isAnimationActive animationDuration={1200} dot={false} activeDot={{ r: 5, fill: C.primary, stroke: '#fff', strokeWidth: 2 }} />
             <ReferenceLine x={Math.min(24, nowH)} stroke={C.ink} strokeOpacity={0.3} strokeDasharray="2 4" />
             {g.meals.map((m) => (
               <ReferenceDot key={m.id} x={hourOf(m.at)} y={pinY} r={14} ifOverflow="visible" shape={(p: { cx?: number; cy?: number }) => <MealPinShape {...p} pin={m} />} />

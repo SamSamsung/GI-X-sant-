@@ -11,7 +11,7 @@ export function ProteinWidget({ d }: { d: DashboardDTO }) {
       <div className="big-circle">
         <ScoreRing value={pct === null ? null : Math.min(100, pct)} colorValue={pct === null ? null : Math.min(100, pct / d.intake.dayFraction)} size={112} stroke={10} label="Protéines" />
         <div>
-          <div className="num" style={{ fontSize: 52, fontWeight: 700, lineHeight: 0.95 }}>
+          <div className="num" style={{ fontSize: 40, fontWeight: 600, lineHeight: 1 }}>
             {pct === null ? '—' : `${pct} %`}
           </div>
           <div className="kicker">des protéines</div>

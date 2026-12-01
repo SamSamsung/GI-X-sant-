@@ -51,7 +51,7 @@ export function ScoreRing({ value, size, stroke, delay = 0, provisional, label, 
         )}
       </svg>
       <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }} aria-hidden>
-        <span className="num" style={{ fontSize: big ? size * 0.36 : size * 0.38, fontWeight: 700, lineHeight: 1, color: onRed ? '#fff' : C.ink }}>
+        <span className="num" style={{ fontSize: big ? size * 0.3 : size * 0.32, fontWeight: 600, lineHeight: 1, color: onRed ? '#fff' : C.ink }}>
           {value === null ? '—' : Math.round(n)}
         </span>
       </div>
