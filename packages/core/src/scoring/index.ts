@@ -187,7 +187,9 @@ export function scoreForme(ctx: OpContext, date: ISODate): ScoreResult {
   const steps = yesterday?.steps;
   // Régularité : séances des 7 derniers jours vs objectif hebdomadaire (au-delà de l'objectif : pas de bonus)
   let sessions7 = 0;
-  for (let i = 1; i <= 7; i++) sessions7 += (ctx.activities.get(addDays(date, -i)) ?? []).filter((a) => a.durationMin >= 20).length;
+  // Régularité : séances réellement faites sur 7 jours glissants, AUJOURD'HUI COMPRIS (une séance du matin compte tout de suite).
+  // La récupération (VFC, FC repos, énergie, charge) reste évaluée sur les jours précédents : l'effort du jour se voit demain.
+  for (let i = 0; i < 7; i++) sessions7 += (ctx.activities.get(addDays(date, -i)) ?? []).filter((a) => a.durationMin >= 20).length;
   const regS = ctx.targets.sessionsPerWeek > 0 ? Math.min(100, (100 * sessions7) / ctx.targets.sessionsPerWeek) : null;
   const stepsS = steps !== undefined ? (100 * steps) / ctx.targets.steps : null;
 
@@ -197,7 +199,7 @@ export function scoreForme(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'energy', label: 'Énergie au réveil', weight: 15, value: energy, origin: 'auto', hint: energy !== null ? `Body Battery / recharge : ${Math.round(energy)}` : '—' },
     { id: 'load', label: 'Équilibre de charge', weight: 20, value: loadS, origin: 'auto', hint: a ? `Charge 7 j / 28 j = ${String(a.ratio).replace('.', ',')} (zone idéale 0,8 – 1,3)` : 'Historique insuffisant' },
     { id: 'steps', label: 'Activité d\'hier', weight: 10, value: stepsS, origin: 'auto', hint: steps !== undefined ? `${steps.toLocaleString('fr-FR')} pas sur ${ctx.targets.steps.toLocaleString('fr-FR')}` : '—' },
-    { id: 'regularity', label: 'Séances vs objectif', weight: 10, value: regS, origin: 'auto', hint: `${sessions7} séance${sessions7 > 1 ? 's' : ''} sur 7 jours, objectif ${ctx.targets.sessionsPerWeek}` },
+    { id: 'regularity', label: 'Séances vs objectif', weight: 10, value: regS, origin: 'auto', hint: `${sessions7} séance${sessions7 > 1 ? 's' : ''} sur 7 jours (aujourd'hui compris), objectif ${ctx.targets.sessionsPerWeek}` },
   ];
   return aggregate('forme', components, { ...watchFreshness(ctx, date, dataAge), provisional: watchProvisional(ctx, date) });
 }
