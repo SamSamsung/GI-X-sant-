@@ -92,6 +92,8 @@ export type Command =
   | { type: 'plan.shiftPhase'; planId: string; phaseId: string; days: number }
   | { type: 'device.pair'; provider: ProviderId; model?: string }
   | { type: 'device.remove'; id: string }
+  /** Données tirées du fournisseur par le serveur (synchro réelle) : ingérées comme un webhook. */
+  | { type: 'device.sync'; id: string; payloadType: string; payload: unknown }
   | { type: 'device.recalibrate'; id: string }
   | { type: 'sources.set'; category: SourceCategory; source: 'auto' | string }
   | { type: 'seen.mark'; area: SeenArea };
@@ -130,6 +132,7 @@ const PERM: Record<Command['type'], Permission> = {
   'plan.shiftPhase': 'plan:write',
   'device.pair': 'profile:write',
   'device.remove': 'profile:write',
+  'device.sync': 'history:write',
   'device.recalibrate': 'profile:write',
   'sources.set': 'profile:write',
   'seen.mark': 'profile:write',
@@ -477,6 +480,12 @@ export function dispatch(store: DataStore, actor: Actor, operatorId: string, cmd
       const d = pairDevice(store, operatorId, cmd.provider, author, now, cmd.model);
       audit(`Appareil ajouté : ${d.model} · calibration de 7 jours lancée`);
       return d;
+    }
+    case 'device.sync': {
+      const d = mine(store.devices, cmd.id, 'Appareil');
+      if (!d.active) throw new CommandError(400, 'Appareil retiré');
+      const batch = ingest(store, d.id, cmd.payloadType, cmd.payload, now);
+      return { sleeps: batch.sleeps.length, days: batch.dailies.length, activities: batch.activities.length, lastSyncAt: d.lastSyncAt };
     }
     case 'device.remove': {
       const d = mine(store.devices, cmd.id, 'Appareil');

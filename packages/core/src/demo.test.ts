@@ -175,3 +175,57 @@ test('nouveautés : ce que le staff ajoute est compté, et le compteur s’effac
   dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.lucas, { type: 'seen.mark', area: 'home' }, new Date(now.getTime() + 180_000));
   assert.equal(computeUnread(store, DEMO_IDS.lucas).counts.home, 0);
 });
+
+test('Zev : synchro Garmin Connect réelle (clé personnelle) ingérée, puis tous les écrans fonctionnent', async () => {
+  const { fetchGarminPersonal, getDevicesView, getProfileView, getScoreDetail, computeUnread } = await import('./index');
+  const today = now.toISOString().slice(0, 10);
+  const day = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString().slice(0, 10);
+  // Faux serveur Garmin au format réel (aucune donnée personnelle)
+  const calls: string[] = [];
+  const fakeFetch = (async (url: string, init?: RequestInit) => {
+    calls.push(url);
+    const auth = new Headers(init?.headers).get('authorization') ?? '';
+    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if (url.includes('/personal-api-key/token')) {
+      assert.equal(auth, 'ApiKey GCDC_test');
+      const payload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 86_400 })).replace(/=+$/, '');
+      return new Response(`eyJhbGciOiJub25lIn0.${payload}.sig`, { status: 200 });
+    }
+    assert.ok(auth.startsWith('Bearer '));
+    if (url.includes('/dailysummaries'))
+      return json({ data: [1, 2, 3].map((n) => ({ calendarDate: day(n), movement: { steps: { value: 9000 + n } }, calories: { burnedActive: 500 }, heartRate: { restingValue: 60 }, intensityMinutes: { moderate: 10, vigorous: 20 }, stress: { avgLevel: 25 }, bodyBattery: { minValue: 30, maxValue: 85 } })) });
+    if (url.includes('/hrv-service')) return new Response(null, { status: 204 });
+    if (url.includes('/activitylist-service')) return json([{ activityId: 42, activityName: 'Course', startTimeGMT: `${day(1)} 18:00:00`, activityType: { typeKey: 'running' }, duration: 1800, averageHR: 150, calories: 350 }]);
+    if (url.includes(`dailySleep?date=${day(1)}`))
+      return json({ calendarDate: day(1), sleepTimeSeconds: 25200, sleepStartTimestampGMT: Date.parse(`${day(2)}T22:30:00Z`), sleepEndTimestampGMT: Date.parse(`${day(1)}T06:00:00Z`), deepSleepSeconds: 5400, lightSleepSeconds: 13800, remSleepSeconds: 6000, awakeSleepSeconds: 1800 });
+    if (url.includes('dailySleep')) return json({ calendarDate: null, sleepTimeSeconds: null });
+    return json({}, 404);
+  }) as typeof fetch;
+
+  const payload = await fetchGarminPersonal('GCDC_test', { days: 7, today, fetch: fakeFetch, base: 'https://garmin.test' });
+  assert.equal(payload.dailies.length, 3);
+  assert.equal(payload.sleeps.length, 1);
+  const zev = { userId: DEMO_IDS.zev, role: 'operator' as const };
+  const r = dispatch(store, zev, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now) as { days: number; sleeps: number; activities: number };
+  assert.deepEqual([r.days, r.sleeps, r.activities], [3, 1, 1]);
+  // Rejouer la synchro ne crée pas de doublon
+  dispatch(store, zev, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now);
+  assert.equal(store.activities.filter((a) => a.operatorId === DEMO_IDS.zev).length, 1);
+  // Jeton réutilisé : un seul échange de clé
+  await fetchGarminPersonal('GCDC_test', { days: 2, today, fetch: fakeFetch, base: 'https://garmin.test' });
+  assert.equal(calls.filter((u) => u.includes('/token')).length, 1);
+
+  const d = buildDashboard(store, DEMO_IDS.zev, now);
+  assert.ok(d.scores.forme.value !== null || d.scores.sommeil.value !== null);
+  for (const k of SCORE_KEYS) getScoreDetail(store, DEMO_IDS.zev, k, now);
+  for (const k of ['forme', 'sommeil', 'douleur', 'nutrition'] as const) getHistory(store, DEMO_IDS.zev, k, now);
+  getRecovery(store, DEMO_IDS.zev, now);
+  getProfileView(store, DEMO_IDS.zev, now);
+  computeUnread(store, DEMO_IDS.zev);
+  computeAlerts(store, DEMO_IDS.zev, now);
+  assert.ok(getDevicesView(store, DEMO_IDS.zev, now).devices[0].lastSyncAt);
+  // Le Doc voit Zev et peut déclencher la synchro ; un autre opérateur non
+  assert.ok(docOverview(store, DEMO_IDS.doc, now).some((x) => x.operator.id === DEMO_IDS.zev));
+  dispatch(store, { userId: DEMO_IDS.doc, role: 'doc' }, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now);
+  assert.throws(() => dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now), CommandError);
+});

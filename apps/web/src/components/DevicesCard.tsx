@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CATEGORY_LABELS, fmtFactor, type ProviderId, type SourceCategory } from '@gix/core';
 import type { Api, DevicesView } from '../lib/api';
 import { timeAgo } from '../lib/ui';
+import { syncLinked, useSyncState } from '../lib/sync';
 import { Sheet } from './Sheet';
 
 export const BRANDS: Array<{ id: ProviderId; label: string; hint: string }> = [
@@ -20,10 +21,16 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
   const [v, setV] = useState<DevicesView | null>(null);
   const [adding, setAdding] = useState(false);
   const [local, setLocal] = useState(0);
+  const sync = useSyncState(opId);
   useEffect(() => {
     api.devices(opId).then(setV);
   }, [api, opId, rev, local]);
   if (!v) return null;
+  const syncNow = async () => {
+    await syncLinked(api, opId, true);
+    setLocal((x) => x + 1);
+    onChanged();
+  };
   const run = async (cmd: Parameters<Api['command']>[1]) => {
     await api.command(opId, cmd);
     setLocal((x) => x + 1);
@@ -47,7 +54,8 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
             <div style={{ flex: 1, minWidth: 0 }}>
               <strong style={{ fontSize: 14 }}>{d.model}</strong>
               <div className="w-sub">
-                {d.lastSyncAt ? `Synchro ${timeAgo(d.lastSyncAt)}` : 'En attente de synchro'}
+                {d.link && sync.running ? 'Synchronisation…' : d.lastSyncAt ? `Synchro ${timeAgo(d.lastSyncAt)}` : 'En attente de synchro'}
+                {d.link ? ' · connexion Garmin Connect réelle' : ''}
                 {d.calibration?.inProgress ? ` · calibration ${d.calibration.day}/${d.calibration.total}` : d.isReference ? ' · modèle de référence' : d.personal ? ` · calibré (${d.personal.method === 'overlap' ? `${d.personal.pairs} nuits en commun` : 'ligne de base'})` : ''}
               </div>
             </div>
@@ -58,7 +66,14 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
               Corrections : {d.factors.map((f) => `${f.label} ${fmtFactor(f.factor, f.kind)}`).join(' · ')}
             </p>
           )}
+          {d.link && sync.error && <p className="w-sub" role="alert" style={{ margin: '8px 0 0', color: '#a5352e' }}>Synchro impossible : {sync.error}</p>}
+          {d.link && !sync.error && sync.last && (
+            <p className="w-sub" style={{ margin: '8px 0 0' }}>
+              Reçu : {sync.last.days} jour{sync.last.days > 1 ? 's' : ''} d'activité · {sync.last.sleeps} nuit{sync.last.sleeps > 1 ? 's' : ''} · {sync.last.activities} séance{sync.last.activities > 1 ? 's' : ''}
+            </p>
+          )}
           <div className="add-row" style={{ margin: '8px 0 0' }}>
+            {d.link && <button className="btn sm" disabled={sync.running} onClick={syncNow}><RefreshCw size={14} aria-hidden className={sync.running ? 'spin' : undefined} /> {sync.running ? 'Synchro…' : 'Synchroniser'}</button>}
             {!d.isReference && <button className="btn sm secondary" onClick={() => run({ type: 'device.recalibrate', id: d.id })}><RefreshCw size={14} aria-hidden /> Recalibrer</button>}
             <button className="btn sm danger" onClick={() => run({ type: 'device.remove', id: d.id })}><Trash2 size={14} aria-hidden /> Retirer</button>
           </div>

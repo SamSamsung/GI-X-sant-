@@ -57,7 +57,7 @@ export interface DataStore {
 }
 
 /** À incrémenter à chaque changement de structure : les données locales d'une version antérieure sont alors régénérées. */
-export const STORE_VERSION = 4;
+export const STORE_VERSION = 5;
 
 /** Vérifie qu'un store chargé (navigateur, fichier) a bien la structure attendue. */
 export function isCompatibleStore(s: unknown): s is DataStore {

@@ -60,6 +60,8 @@ export interface Device {
   calibrationEndsAt: ISODateTime;
   lastSyncAt: ISODateTime | null;
   active: boolean;
+  /** Connexion réelle : synchro tirée par le serveur (ex. clé personnelle Garmin Connect). Absent = connexion simulée. */
+  link?: 'garmin_personal';
 }
 
 /** Coefficients de normalisation appris pendant la calibration (appareil → référentiel interne). */

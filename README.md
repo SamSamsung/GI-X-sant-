@@ -38,6 +38,19 @@ Pour l'activer :
 
 Sans clé, l'app utilise une simulation et l'indique à l'écran.
 
+## Synchro Garmin réelle (profil ZEV)
+
+Le profil **ZEV** n'a aucune donnée fictive : sa montre est lue en direct via la « Personal API » de Garmin Connect
+(clé personnelle `GCDC_…`, créée dans Garmin Connect → Paramètres → Personal API Key).
+- La clé ne va **jamais** dans le dépôt ni dans le navigateur : variable d'environnement serveur `GARMIN_KEY_OP_ZEV`
+  (nom général : `GARMIN_KEY_<ID_OPÉRATEUR>`). Vercel → Settings → Environment Variables, puis redéploie.
+- Sur Vercel : `api/garmin/sync.ts` tire 30 jours (résumés quotidiens, nuits, VFC, séances) ; le navigateur les ingère
+  avec la commande `device.sync`. Sur l'API locale : `POST /api/operators/:id/devices/:deviceId/sync`.
+- Synchro à l'ouverture de l'app, toutes les 15 min, et via « Synchroniser » (Profil → Mes appareils). Le Doc la déclenche aussi.
+- En local, Node doit passer par le proxy si besoin : `NODE_USE_ENV_PROXY=1`.
+- Production : clés stockées chiffrées dans la base interne, et la route protégée par l'authentification interne
+  (sur Vercel, le prototype n'a pas d'authentification : quiconque connaît l'URL peut lire les résumés de Zev).
+
 ## Déploiement (Vercel)
 
 `vercel.json` à la racine : `npm run build`, sortie dans `apps/web/dist`. Le site est statique, donc la PWA tourne en mode démo hors-ligne (pas d'API sur Vercel).

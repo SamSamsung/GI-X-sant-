@@ -50,6 +50,8 @@ export const DEMO_IDS = {
   thomas: 'op_thomas',
   /** Nouvel arrivant : pas encore d'onboarding (montre, consentement, profil, objectif). */
   hugo: 'op_hugo',
+  /** Vrai opérateur : montre Garmin synchronisée en direct (clé personnelle côté serveur), aucune donnée fictive. */
+  zev: 'op_zev',
   doc: 'doc_morel',
   chief: 'chief_dubois',
 } as const;
@@ -195,6 +197,7 @@ export function buildDemoStore(now = new Date()): DataStore {
     { id: DEMO_IDS.karim, role: 'operator', firstName: 'Karim', lastName: 'Benali', callsign: 'ATLAS', teamId: 'team_alpha', avatarHue: 28 },
     { id: DEMO_IDS.thomas, role: 'operator', firstName: 'Thomas', lastName: 'Leroy', callsign: 'GHOST', teamId: 'team_alpha', avatarHue: 350 },
     { id: DEMO_IDS.hugo, role: 'operator', firstName: 'Hugo', lastName: 'Petit', callsign: 'NOVA', teamId: 'team_alpha', avatarHue: 200 },
+    { id: DEMO_IDS.zev, role: 'operator', firstName: 'Zev', lastName: 'H.', callsign: 'ZEV', teamId: 'team_alpha', avatarHue: 160 },
     { id: DEMO_IDS.doc, role: 'doc', firstName: 'Claire', lastName: 'Morel', teamId: 'team_alpha' },
     { id: DEMO_IDS.chief, role: 'chief', firstName: 'Marc', lastName: 'Dubois', teamId: 'team_alpha' },
   ];
@@ -215,9 +218,10 @@ export function buildDemoStore(now = new Date()): DataStore {
     profile(DEMO_IDS.karim, { sex: 'M', birthDate: '1991-09-03', heightCm: 184, weightKg: 84, activityLevel: 'active', sessionsPerWeek: 5, diet: 'halal' }, { type: 'reprise', pace: 'standard', since: injuryDateFor(today) }),
     profile(DEMO_IDS.thomas, { sex: 'M', birthDate: '1998-01-22', heightCm: 178, weightKg: 84, bodyFatPct: 20, activityLevel: 'active', sessionsPerWeek: 4, diet: 'omnivore' }, { type: 'seche', pace: 'standard', targetWeightKg: 79, since: ago(25).slice(0, 10) }),
     profile(DEMO_IDS.hugo, { ...DEFAULT_PERSONAL }, { type: 'maintien', pace: 'standard', since: today }, false),
+    profile(DEMO_IDS.zev, { ...DEFAULT_PERSONAL }, { type: 'maintien', pace: 'standard', since: today }),
   ];
 
-  s.consents = [DEMO_IDS.lucas, DEMO_IDS.karim, DEMO_IDS.thomas].map((operatorId) => ({
+  s.consents = [DEMO_IDS.lucas, DEMO_IDS.karim, DEMO_IDS.thomas, DEMO_IDS.zev].map((operatorId) => ({
     operatorId,
     docId: DEMO_IDS.doc,
     scope: ['sleep', 'activity', 'heart', 'nutrition', 'glucose', 'pain', 'injuries'],
@@ -240,6 +244,8 @@ export function buildDemoStore(now = new Date()): DataStore {
     dev({ id: 'dev_karim_garmin', operatorId: DEMO_IDS.karim, provider: 'garmin', kind: 'watch', model: 'Garmin Fenix 7', pairedAt: ago(200), active: false }),
     dev({ id: 'dev_karim_polar', operatorId: DEMO_IDS.karim, provider: 'polar', kind: 'watch', model: 'Polar Vantage V3', pairedAt: polarPairedAt.toISOString() }),
     dev({ id: 'dev_thomas_garmin', operatorId: DEMO_IDS.thomas, provider: 'garmin', kind: 'watch', model: 'Garmin Instinct 2X', pairedAt: ago(300) }),
+    // Zev : vraie montre, données tirées de Garmin Connect à l'ouverture de l'app (pas de données générées)
+    { ...dev({ id: 'dev_zev_garmin', operatorId: DEMO_IDS.zev, provider: 'garmin', kind: 'watch', model: 'Garmin · Connect', pairedAt: ago(30) }), link: 'garmin_personal' },
   ];
 
   const injuryDate = injuryDateFor(today);

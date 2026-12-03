@@ -50,6 +50,7 @@ export type Recovery = ReturnType<typeof getRecovery>;
 export type DevicesView = ReturnType<typeof getDevicesView>;
 export type Unread = ReturnType<typeof computeUnread>;
 export type NormalizationView = ReturnType<typeof getNormalizationView>;
+export type SyncResult = { sleeps: number; days: number; activities: number; lastSyncAt: string | null };
 export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistory>, { kind: K }>;
 
 export interface Api {
@@ -69,6 +70,8 @@ export interface Api {
   /** Export complet (droit d'accès / portabilité). */
   exportData(opId: string): Promise<unknown>;
   command(opId: string, cmd: Command): Promise<unknown>;
+  /** Synchro réelle d'un appareil connecté (clé Garmin côté serveur). */
+  syncDevice(opId: string, deviceId: string): Promise<SyncResult>;
   myAudit(): Promise<AuditRow[]>;
   operatorAudit(opId: string): Promise<AuditRow[]>;
   accessLog(opId: string): Promise<AccessLogEntry[]>;
@@ -132,6 +135,7 @@ class HttpApi implements Api {
   async orgCommand(command: OrgCommand) { return (await this.req<{ result: unknown }>('/normalization/commands', { method: 'POST', body: JSON.stringify({ command }) })).result; }
   exportData(id: string) { return this.req<unknown>(`/operators/${id}/export`); }
   async command(id: string, command: Command) { return (await this.req<{ result: unknown }>(`/operators/${id}/commands`, { method: 'POST', body: JSON.stringify({ command }) })).result; }
+  async syncDevice(id: string, deviceId: string) { return (await this.req<{ result: SyncResult }>(`/operators/${id}/devices/${deviceId}/sync`, { method: 'POST', body: '{}' })).result; }
   myAudit() { return this.req<AuditRow[]>('/me/audit'); }
   operatorAudit(id: string) { return this.req<AuditRow[]>(`/operators/${id}/audit`); }
   accessLog(id: string) { return this.req<AccessLogEntry[]>(`/operators/${id}/access-log`); }
@@ -221,6 +225,15 @@ class LocalApi implements Api {
     const result = dispatch(this.store, this.actor, id, cmd, new Date());
     this.save();
     return structuredClone(result);
+  }
+  /** Le serveur (fonction Vercel) tire les données Garmin avec la clé ; le moteur local les ingère. */
+  async syncDevice(id: string, deviceId: string) {
+    const r = await fetch(`/api/garmin/sync?operatorId=${encodeURIComponent(id)}&days=30`, { signal: AbortSignal.timeout(65_000) });
+    const ct = r.headers.get('content-type') ?? '';
+    if (!ct.includes('json')) throw new Error('Serveur de synchronisation injoignable');
+    const body = await r.json();
+    if (!r.ok) throw new Error(body?.error ?? `Synchro impossible (HTTP ${r.status})`);
+    return (await this.command(id, { type: 'device.sync', id: deviceId, payloadType: 'personal_api', payload: body })) as SyncResult;
   }
   async myAudit() { return getAudit(this.store, { actorId: this.actor.userId }); }
   async operatorAudit(id: string) { return getAudit(this.store, { operatorId: id }); }

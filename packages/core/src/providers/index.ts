@@ -36,6 +36,7 @@ export const providers: Record<string, DataProviderAdapter<any>> = {
 
 export * from './types';
 export * from './garmin';
+export * from './garmin-personal';
 export * from './polar';
 export * from './cgm';
 export * from './sim';

@@ -7,6 +7,9 @@
   "functions": {
     "api/ai/*.ts": {
       "maxDuration": 60
+    },
+    "api/garmin/*.ts": {
+      "maxDuration": 60
     }
   }
 }

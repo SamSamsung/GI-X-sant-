@@ -12,6 +12,7 @@ import type { Activity, SleepSegment, SleepSession, SleepStage } from '../types'
 import { round, toISODate, type Rng } from '../util';
 import { simulateHypnogram, type SimDay } from './sim';
 import { emptyBatch, type DataProviderAdapter } from './types';
+import { normalizeGarminPersonal, type GarminPersonalPayload } from './garmin-personal';
 
 // ── Formats natifs (sous-ensemble des champs utilisés) ──
 
@@ -97,13 +98,17 @@ const GARMIN_ACTIVITY_MAP: Record<string, Activity['type']> = {
 
 const iso = (sec: number) => new Date(sec * 1000).toISOString();
 
-export const garminAdapter: DataProviderAdapter<GarminPush> = {
+export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPayload> = {
   id: 'garmin',
   label: 'Garmin',
   kinds: ['watch'],
   transport: 'webhook_push',
   auth: 'oauth1',
-  normalize(_type, push, { operatorId, device }) {
+  normalize(type, payload, ctx) {
+    // Clé personnelle Garmin Connect (synchro réelle, tirée par le serveur)
+    if (type === 'personal_api') return normalizeGarminPersonal(payload as GarminPersonalPayload, ctx);
+    const push = payload as GarminPush;
+    const { operatorId, device } = ctx;
     const out = emptyBatch();
     const hrvByDate = new Map((push.hrv ?? []).map((h) => [h.calendarDate, h.lastNightAvg]));
     const bbByDate = new Map(

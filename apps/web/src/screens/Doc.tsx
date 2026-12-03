@@ -11,6 +11,7 @@ import type { Api, AuditRow, DemoUser, DocRow, ProfileView, Recovery } from '../
 import { scoreColor } from '../lib/theme';
 import { fmtHm, setThemeColor, timeAgo } from '../lib/ui';
 import { PainSheet } from '../widgets/CheckIn';
+import { syncLinked, useAutoSync } from '../lib/sync';
 import { Reference } from './Reference';
 import { ScoreDetail } from './ScoreDetail';
 
@@ -40,6 +41,12 @@ export function DocSpace({ api, me, rev, onLogout }: { api: Api; me: DemoUser; r
     });
     api.myAudit().then(setAudit);
   }, [api, rev, local]);
+  // Opérateurs avec une montre connectée pour de vrai : synchro à l'ouverture de l'espace Doc
+  const opIds = rows?.map((r) => r.operator.id).join(',') ?? '';
+  useEffect(() => {
+    if (!opIds) return;
+    for (const id of opIds.split(',')) syncLinked(api, id).then((ok) => ok && setLocal((x) => x + 1));
+  }, [api, opIds]);
 
   if (open) return <DocOperator api={api} row={open} rev={rev + local} onBack={() => setOpen(null)} onChanged={() => setLocal((x) => x + 1)} />;
 
@@ -131,6 +138,7 @@ function DocOperator({ api, row, rev, onBack, onChanged }: { api: Api; row: DocR
   const [pain, setPain] = useState(false);
   const [inj, setInj] = useState<{ zone: BodyZone; label: string; severity: 1 | 2 | 3; occurredOn: string }>({ zone: 'knee_r', label: '', severity: 2, occurredOn: new Date().toISOString().slice(0, 10) });
   const [instr, setInstr] = useState('');
+  useAutoSync(api, op.id, onChanged);
   const [rdv, setRdv] = useState({ kind: 'checkup' as 'checkup' | 'staff', start: toLocalInput(new Date(new Date().setHours(9, 0, 0, 0) + 2 * 86_400_000).toISOString()), duration: 30, location: 'Espace santé' });
 
   useEffect(() => {

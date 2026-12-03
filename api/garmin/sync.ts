@@ -1,0 +1,28 @@
+/**
+ * Fonction Vercel : synchro réelle Garmin Connect (clé personnelle) pour le mode hors-ligne.
+ * GET /api/garmin/sync?operatorId=op_zev&days=30 → réponses Garmin brutes regroupées, que le navigateur
+ * ingère ensuite via la commande `device.sync` (même moteur, mêmes droits).
+ * La clé reste côté serveur : variable GARMIN_KEY_<ID> (ex. GARMIN_KEY_OP_ZEV) dans Vercel → Environment Variables.
+ */
+import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../packages/core/src/providers/garmin-personal';
+
+type Req = { method?: string; query?: Record<string, string | string[] | undefined> };
+type Res = { status: (code: number) => Res; json: (body: unknown) => void; setHeader: (k: string, v: string) => void };
+
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+export default async function handler(req: Req, res: Res) {
+  res.setHeader('cache-control', 'no-store');
+  if (req.method !== 'GET') return res.status(405).json({ error: 'method_not_allowed' });
+  const operatorId = one(req.query?.operatorId) ?? '';
+  if (!/^[a-z0-9_]{1,40}$/i.test(operatorId)) return res.status(400).json({ error: 'operatorId invalide' });
+  const key = process.env[garminKeyEnvName(operatorId)];
+  if (!key) return res.status(404).json({ error: 'Aucune clé Garmin configurée pour cet opérateur' });
+  try {
+    const payload = await fetchGarminPersonal(key, { days: Number(one(req.query?.days) ?? 30) || 30, today: one(req.query?.today) });
+    res.status(200).json(payload);
+  } catch (e) {
+    const status = e instanceof GarminPersonalError ? e.status : 502;
+    res.status(status).json({ error: e instanceof Error ? e.message : 'Erreur Garmin' });
+  }
+}

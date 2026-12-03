@@ -4,6 +4,7 @@ import type { Tab } from './components/BottomNav';
 import { DrinkSheet } from './widgets/DrinkSheet';
 import { createApi, type Api, type DemoUser, type Unread } from './lib/api';
 import { UnreadContext } from './lib/unread';
+import { useAutoSync } from './lib/sync';
 import type { SeenArea } from '@gix/core';
 import { Dashboard } from './screens/Dashboard';
 import { DocSpace } from './screens/Doc';
@@ -57,6 +58,9 @@ export function App() {
     if (!api || !user || user.role !== 'operator') return setNeedsOnboarding(false);
     api.profile(user.id).then((v) => setNeedsOnboarding(!v.profile.onboardedAt));
   }, [api, user, rev]);
+
+  // Appareils connectés pour de vrai (Garmin Connect) : synchro à l'ouverture puis toutes les 15 min
+  useAutoSync(api, user?.role === 'operator' && needsOnboarding === false ? user.id : null, bump);
 
   if (!api) return <div className="screen" aria-busy="true" />;
   if (!user) {

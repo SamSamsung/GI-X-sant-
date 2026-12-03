@@ -23,6 +23,9 @@ import {
   getProfileView,
   getRecovery,
   getScoreDetail,
+  fetchGarminPersonal,
+  garminKeyEnvName,
+  GarminPersonalError,
   ingest,
   SCORE_KEYS,
   toICS,
@@ -224,6 +227,25 @@ for (const step of ['recognize', 'nutrition'] as const) {
     return reply.code(out.status).send(out.json);
   });
 }
+
+// ── Synchro réelle Garmin Connect (clé personnelle de l'opérateur, jamais envoyée au navigateur) ──
+app.post<{ Params: { id: string; deviceId: string }; Querystring: { days?: string } }>('/api/operators/:id/devices/:deviceId/sync', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'history:write', 'Synchronisation de la montre')) return;
+  const device = store.devices.find((d) => d.id === req.params.deviceId && d.operatorId === req.params.id && d.active);
+  if (!device || device.link !== 'garmin_personal') return reply.code(404).send({ error: 'Appareil sans connexion réelle' });
+  const key = process.env[garminKeyEnvName(req.params.id)];
+  if (!key) return reply.code(404).send({ error: 'Aucune clé Garmin configurée pour cet opérateur' });
+  try {
+    const payload = await fetchGarminPersonal(key, { days: Number(req.query.days ?? 30) || 30 });
+    const result = dispatch(store, req.actor!, req.params.id, { type: 'device.sync', id: device.id, payloadType: 'personal_api', payload }, new Date());
+    revision++;
+    persist();
+    return { result };
+  } catch (e) {
+    if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
+    return reply.code(e instanceof GarminPersonalError ? e.status : 502).send({ error: (e as Error).message });
+  }
+});
 
 // ── Webhooks fournisseurs ──
 app.post<{ Params: { provider: string; summaryType: string }; Body: unknown; Querystring: { deviceId: string } }>('/api/webhooks/:provider/:summaryType', async (req, reply) => {

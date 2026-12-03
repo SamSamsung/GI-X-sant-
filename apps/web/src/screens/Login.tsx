@@ -8,6 +8,7 @@ const BLURB: Record<string, string> = {
   op_karim: 'Genou en Plan de retour · nouvelle montre en calibration',
   op_thomas: 'Objectif sèche · ne saisit rien · pas de sync depuis 3 jours',
   op_hugo: 'Nouvel arrivant · premier lancement (inscription)',
+  op_zev: 'Vraie montre · synchro Garmin Connect en direct',
   doc_morel: 'Espace staff santé (ordinateur)',
   chief_dubois: 'Version 2.0 · tendances d’équipe',
 };
