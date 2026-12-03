@@ -48,6 +48,7 @@ Le profil **ZEV** n'a aucune donnée fictive : sa montre est lue en direct via l
   avec la commande `device.sync`. Sur l'API locale : `POST /api/operators/:id/devices/:deviceId/sync`.
 - Synchro à l'ouverture de l'app, toutes les 15 min, et via « Synchroniser » (Profil → Mes appareils). Le Doc la déclenche aussi.
 - En local, Node doit passer par le proxy si besoin : `NODE_USE_ENV_PROXY=1`.
+- État : `GARMIN_KEY_OP_ZEV` est configurée dans Vercel (production). Après tout changement de variable, il faut un nouveau déploiement (push ou « Redeploy »).
 - Production : clés stockées chiffrées dans la base interne, et la route protégée par l'authentification interne
   (sur Vercel, le prototype n'a pas d'authentification : quiconque connaît l'URL peut lire les résumés de Zev).
 
