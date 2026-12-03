@@ -23,9 +23,6 @@ import {
   getProfileView,
   getRecovery,
   getScoreDetail,
-  fetchGarminPersonal,
-  garminKeyEnvName,
-  GarminPersonalError,
   ingest,
   SCORE_KEYS,
   toICS,
@@ -38,6 +35,7 @@ import {
   type ScoreKey,
 } from '@gix/core';
 import { aiConfigured, handleAi } from '@gix/ai';
+import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../../api/_lib/garmin-personal-client';
 import { actorFromProxyHeaders, authMode, issueToken, verifyToken } from './auth';
 import { storeAdapterFromEnv } from './persistence';
 import { RetryQueue } from './queue';

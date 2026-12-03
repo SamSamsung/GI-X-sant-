@@ -177,7 +177,8 @@ test('nouveautés : ce que le staff ajoute est compté, et le compteur s’effac
 });
 
 test('Zev : synchro Garmin Connect réelle (clé personnelle) ingérée, puis tous les écrans fonctionnent', async () => {
-  const { fetchGarminPersonal, getDevicesView, getProfileView, getScoreDetail, computeUnread } = await import('./index');
+  const { fetchGarminPersonal } = await import('../../../api/_lib/garmin-personal-client');
+  const { getDevicesView, getProfileView, getScoreDetail, computeUnread } = await import('./index');
   const today = now.toISOString().slice(0, 10);
   const day = (n: number) => new Date(now.getTime() - n * 86_400_000).toISOString().slice(0, 10);
   // Faux serveur Garmin au format réel (aucune donnée personnelle)

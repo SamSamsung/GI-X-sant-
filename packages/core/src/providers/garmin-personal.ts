@@ -8,16 +8,64 @@
  *  - Côté SERVEUR uniquement : la clé est un secret, et Garmin refuse les appels navigateur (CORS).
  *    En production la clé de chaque opérateur est stockée chiffrée dans la base interne.
  *
- * `fetchGarminPersonal` renvoie un `GarminPersonalPayload` (réponses brutes regroupées) ;
+ * `fetchGarminPersonal` (api/_lib/garmin-personal-client.ts, côté serveur) renvoie un `GarminPersonalPayload` (réponses brutes regroupées) ;
  * `normalizeGarminPersonal` le convertit au format interne — appelé par l'adaptateur Garmin
  * avec le type de payload `personal_api`.
  */
 import type { Activity, DailyMetrics, SleepSegment, SleepSession } from '../types';
 import { round, toISODate } from '../util';
 import { emptyBatch, type NormalizedBatch, type ProviderContext } from './types';
-import type { GarminPersonalPayload } from './garmin-personal-client';
 
-export * from './garmin-personal-client';
+
+// ── Formats natifs (sous-ensemble des champs utilisés) ──
+
+export interface GpDailySummary {
+  calendarDate: string;
+  movement?: { steps?: { value?: number | null } };
+  calories?: { burnedActive?: number | null; burnedResting?: number | null };
+  heartRate?: { restingValue?: number | null; minValue?: number | null; maxValue?: number | null };
+  intensityMinutes?: { moderate?: number | null; vigorous?: number | null };
+  stress?: { avgLevel?: number | null };
+  bodyBattery?: { minValue?: number | null; maxValue?: number | null };
+}
+
+export interface GpSleep {
+  calendarDate?: string | null;
+  sleepStartTimestampGMT?: number | null;
+  sleepEndTimestampGMT?: number | null;
+  deepSleepSeconds?: number | null;
+  lightSleepSeconds?: number | null;
+  remSleepSeconds?: number | null;
+  awakeSleepSeconds?: number | null;
+  sleepTimeSeconds?: number | null;
+  averageRespiration?: number | null;
+  restingHeartRate?: number | null;
+}
+
+export interface GpHrv {
+  calendarDate: string;
+  lastNightAvg?: number | null;
+}
+
+export interface GpActivity {
+  activityId: number;
+  activityName?: string | null;
+  startTimeGMT?: string | null;
+  activityType?: { typeKey?: string | null };
+  duration?: number | null;
+  averageHR?: number | null;
+  calories?: number | null;
+}
+
+export interface GarminPersonalPayload {
+  from: string;
+  to: string;
+  dailies: GpDailySummary[];
+  sleeps: GpSleep[];
+  hrv: GpHrv[];
+  activities: GpActivity[];
+}
+
 
 const ACTIVITY_MAP: Array<[RegExp, Activity['type']]> = [
   [/run|treadmill|track/, 'run'],

@@ -1,59 +1,12 @@
 /**
- * Client HTTP de la « Personal API » Garmin Connect — côté SERVEUR uniquement (fonction Vercel, API locale).
- * Fichier autonome, sans import interne : il est chargé tel quel par la fonction Vercel `api/garmin/sync.ts`.
- * Voir `garmin-personal.ts` pour le fonctionnement de la clé et la conversion au format interne.
+ * Client HTTP de la « Personal API » Garmin Connect — côté SERVEUR uniquement
+ * (fonction Vercel `api/garmin/sync.ts` et API locale `apps/api`).
+ * Volontairement hors de packages/core (module ES) : ce fichier n'a que des imports de types,
+ * il se charge donc tel quel dans une fonction Vercel. Format et conversion : packages/core/src/providers/garmin-personal.ts.
  */
+import type { GarminPersonalPayload, GpActivity, GpDailySummary, GpHrv, GpSleep } from '../../packages/core/src/providers/garmin-personal';
 
 export const GARMIN_PERSONAL_BASE = 'https://personal.connectapi.garmin.com';
-
-// ── Formats natifs (sous-ensemble des champs utilisés) ──
-
-export interface GpDailySummary {
-  calendarDate: string;
-  movement?: { steps?: { value?: number | null } };
-  calories?: { burnedActive?: number | null; burnedResting?: number | null };
-  heartRate?: { restingValue?: number | null; minValue?: number | null; maxValue?: number | null };
-  intensityMinutes?: { moderate?: number | null; vigorous?: number | null };
-  stress?: { avgLevel?: number | null };
-  bodyBattery?: { minValue?: number | null; maxValue?: number | null };
-}
-
-export interface GpSleep {
-  calendarDate?: string | null;
-  sleepStartTimestampGMT?: number | null;
-  sleepEndTimestampGMT?: number | null;
-  deepSleepSeconds?: number | null;
-  lightSleepSeconds?: number | null;
-  remSleepSeconds?: number | null;
-  awakeSleepSeconds?: number | null;
-  sleepTimeSeconds?: number | null;
-  averageRespiration?: number | null;
-  restingHeartRate?: number | null;
-}
-
-export interface GpHrv {
-  calendarDate: string;
-  lastNightAvg?: number | null;
-}
-
-export interface GpActivity {
-  activityId: number;
-  activityName?: string | null;
-  startTimeGMT?: string | null;
-  activityType?: { typeKey?: string | null };
-  duration?: number | null;
-  averageHR?: number | null;
-  calories?: number | null;
-}
-
-export interface GarminPersonalPayload {
-  from: string;
-  to: string;
-  dailies: GpDailySummary[];
-  sleeps: GpSleep[];
-  hrv: GpHrv[];
-  activities: GpActivity[];
-}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const toISODate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
