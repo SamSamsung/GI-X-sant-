@@ -22,10 +22,29 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
   const [adding, setAdding] = useState(false);
   const [local, setLocal] = useState(0);
   const sync = useSyncState(opId);
+  const [err, setErr] = useState('');
   useEffect(() => {
     api.devices(opId).then(setV);
   }, [api, opId, rev, local]);
   if (!v) return null;
+  /** Accès entreprise : redirection vers l'autorisation Garmin (retour automatique dans l'app). */
+  const connectGarmin = async () => {
+    try {
+      location.href = await api.garminConnect(opId);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
+  const disconnectGarmin = async () => {
+    if (!confirm('Déconnecter ta montre Garmin ? Garmin arrêtera d’envoyer tes données ; ton historique reste dans l’app.')) return;
+    try {
+      await api.garminDisconnect(opId);
+      setLocal((x) => x + 1);
+      onChanged();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  };
   const syncNow = async () => {
     await syncLinked(api, opId, true);
     setLocal((x) => x + 1);
@@ -55,7 +74,7 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
               <strong style={{ fontSize: 14 }}>{d.model}</strong>
               <div className="w-sub">
                 {d.link && sync.running ? 'Synchronisation…' : d.lastSyncAt ? `Synchro ${timeAgo(d.lastSyncAt)}` : 'En attente de synchro'}
-                {d.link ? ' · connexion Garmin Connect réelle' : ''}
+                {d.link === 'garmin_personal' ? ' · connexion Garmin Connect réelle' : d.link === 'garmin_health' ? ' · Garmin connecté (envoi automatique)' : ''}
                 {d.calibration?.inProgress ? ` · calibration ${d.calibration.day}/${d.calibration.total}` : d.isReference ? ' · modèle de référence' : d.personal ? ` · calibré (${d.personal.method === 'overlap' ? `${d.personal.pairs} nuits en commun` : 'ligne de base'})` : ''}
               </div>
             </div>
@@ -66,20 +85,23 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
               Corrections : {d.factors.map((f) => `${f.label} ${fmtFactor(f.factor, f.kind)}`).join(' · ')}
             </p>
           )}
-          {d.link && sync.error && <p className="w-sub" role="alert" style={{ margin: '8px 0 0', color: '#a5352e' }}>Synchro impossible : {sync.error}</p>}
-          {d.link && !sync.error && sync.last && (
+          {d.link === 'garmin_personal' && sync.error && <p className="w-sub" role="alert" style={{ margin: '8px 0 0', color: '#a5352e' }}>Synchro impossible : {sync.error}</p>}
+          {d.link === 'garmin_personal' && !sync.error && sync.last && (
             <p className="w-sub" style={{ margin: '8px 0 0' }}>
               Reçu : {sync.last.days} jour{sync.last.days > 1 ? 's' : ''} d'activité · {sync.last.sleeps} nuit{sync.last.sleeps > 1 ? 's' : ''} · {sync.last.activities} séance{sync.last.activities > 1 ? 's' : ''}
             </p>
           )}
           <div className="add-row" style={{ margin: '8px 0 0' }}>
-            {d.link && <button className="btn sm" disabled={sync.running} onClick={syncNow}><RefreshCw size={14} aria-hidden className={sync.running ? 'spin' : undefined} /> {sync.running ? 'Synchro…' : 'Synchroniser'}</button>}
+            {d.link === 'garmin_personal' && <button className="btn sm" disabled={sync.running} onClick={syncNow}><RefreshCw size={14} aria-hidden className={sync.running ? 'spin' : undefined} /> {sync.running ? 'Synchro…' : 'Synchroniser'}</button>}
             {!d.isReference && <button className="btn sm secondary" onClick={() => run({ type: 'device.recalibrate', id: d.id })}><RefreshCw size={14} aria-hidden /> Recalibrer</button>}
-            <button className="btn sm danger" onClick={() => run({ type: 'device.remove', id: d.id })}><Trash2 size={14} aria-hidden /> Retirer</button>
+            {d.link === 'garmin_health'
+              ? <button className="btn sm danger" onClick={disconnectGarmin}><Trash2 size={14} aria-hidden /> Déconnecter</button>
+              : <button className="btn sm danger" onClick={() => run({ type: 'device.remove', id: d.id })}><Trash2 size={14} aria-hidden /> Retirer</button>}
           </div>
         </div>
       ))}
       {!active.length && <p className="w-sub">Aucun appareil connecté.</p>}
+      {err && <p className="w-sub" role="alert" style={{ color: '#a5352e' }}>{err}</p>}
       {retired.length > 0 && <p className="w-sub">Anciens appareils (historique conservé) : {retired.map((d) => d.model).join(', ')}</p>}
 
       {active.length > 1 && (
@@ -102,10 +124,10 @@ export function DevicesCard({ api, opId, rev, onChanged }: { api: Api; opId: str
 
       <Sheet open={adding} onClose={() => setAdding(false)} label="Ajouter un appareil">
         <h2>Ajouter un appareil</h2>
-        <p className="lead">7 jours de calibration démarrent : si tu portes l'ancien en même temps, la conversion est apprise nuit par nuit. Connexion simulée dans ce prototype, en attendant les accès officiels des marques.</p>
+        <p className="lead">7 jours de calibration démarrent : si tu portes l'ancien en même temps, la conversion est apprise nuit par nuit. {api.garminEnterprise ? 'Garmin : tu te connectes sur le site de Garmin et tu choisis ce que tu partages. Les autres marques restent simulées.' : 'Connexion simulée dans ce prototype, en attendant les accès officiels des marques.'}</p>
         <div style={{ display: 'grid', gap: 6 }}>
           {BRANDS.map((b) => (
-            <button key={b.id} className="hist-row" onClick={async () => { await run({ type: 'device.pair', provider: b.id }); setAdding(false); }}>
+            <button key={b.id} className="hist-row" onClick={async () => { if (b.id === 'garmin' && api.garminEnterprise) return connectGarmin(); await run({ type: 'device.pair', provider: b.id }); setAdding(false); }}>
               <span>
                 <span className="t">{b.label}</span>
                 <span className="s">{b.hint}</span>

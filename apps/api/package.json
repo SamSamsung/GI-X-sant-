@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts"
+    "start": "tsx src/server.ts",
+    "test:garmin": "tsx scripts/garmin-enterprise-e2e.ts"
   },
   "dependencies": {
     "@gix/core": "*",

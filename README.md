@@ -38,6 +38,12 @@ Pour l'activer :
 
 Sans clé, l'app utilise une simulation et l'indique à l'écran.
 
+## Garmin entreprise (toute l'équipe)
+
+Prêt dans le code : connexion de chaque opérateur à son compte Garmin, réception automatique des données, jetons chiffrés,
+image Docker. **Restent deux étapes : le serveur et les clés Garmin de l'entreprise** → voir [docs/07-garmin-entreprise.md](docs/07-garmin-entreprise.md).
+Test : `npm run test:garmin`.
+
 ## Synchro Garmin réelle (profil ZEV)
 
 Le profil **ZEV** n'a aucune donnée fictive : sa montre est lue en direct via la « Personal API » de Garmin Connect

@@ -60,8 +60,14 @@ export interface Device {
   calibrationEndsAt: ISODateTime;
   lastSyncAt: ISODateTime | null;
   active: boolean;
-  /** Connexion réelle : synchro tirée par le serveur (ex. clé personnelle Garmin Connect). Absent = connexion simulée. */
-  link?: 'garmin_personal';
+  /**
+   * Connexion réelle. Absent = connexion simulée (démo).
+   *  - garmin_personal : clé personnelle Garmin Connect, synchro tirée par le serveur ;
+   *  - garmin_health : accès entreprise (Health API), Garmin envoie les données au serveur (webhooks).
+   */
+  link?: 'garmin_personal' | 'garmin_health';
+  /** Identifiant du compte chez le fournisseur (ex. API User ID Garmin). Pas un secret. */
+  externalId?: string;
 }
 
 /** Coefficients de normalisation appris pendant la calibration (appareil → référentiel interne). */

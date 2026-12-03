@@ -32,8 +32,21 @@ export function App() {
   const [homeOpened, setHomeOpened] = useState<string | null>(null);
   const bump = () => setRev((r) => r + 1);
 
+  /** Retour de l'autorisation Garmin (?garmin=connected|refused|error) : message, puis URL nettoyée. */
+  const [garminMsg, setGarminMsg] = useState<string | null>(null);
   useEffect(() => {
-    createApi().then(setApi);
+    createApi().then((a) => {
+      const q = new URLSearchParams(location.search);
+      const g = q.get('garmin');
+      if (g) {
+        setGarminMsg(g === 'connected' ? 'Montre Garmin connectée. Tes données arrivent à chaque synchro de la montre (et l’historique récent dans les minutes qui suivent).' : g === 'refused' ? 'Connexion Garmin annulée.' : `Connexion Garmin impossible : ${q.get('reason') ?? 'erreur inconnue'}`);
+        history.replaceState(null, '', location.pathname);
+        const me = a.resume();
+        if (me) setUser(me);
+      }
+      if (a.me) setUser(a.me);
+      setApi(a);
+    });
   }, []);
   // Synchronisation Doc ↔ opérateur : autre onglet, autre appareil (API), autre rôle.
   useEffect(() => (api ? api.subscribe(bump) : undefined), [api]);
@@ -79,7 +92,8 @@ export function App() {
       />
     );
   }
-  const logout = () => setUser(null);
+  // Avec le SSO de l'entreprise, la session est gérée par le SSO : on recharge simplement l'app
+  const logout = () => (api.sso ? location.reload() : setUser(null));
   if (user.role === 'doc') return <DocSpace api={api} me={user} rev={rev} onLogout={logout} />;
   if (needsOnboarding === null) return <div className="screen" aria-busy="true" />;
   if (needsOnboarding) return <Onboarding api={api} user={user} onDone={() => { setTab('home'); bump(); }} />;
@@ -96,6 +110,12 @@ export function App() {
   const wrap = (node: ReactNode) => <UnreadContext.Provider value={ctx}>{node}</UnreadContext.Provider>;
   const overlays = (
     <>
+      {garminMsg && (
+        <div className="toast" role="status" style={{ whiteSpace: 'normal', width: 'min(92vw, 420px)' }}>
+          <span style={{ flex: 1 }}>{garminMsg}</span>
+          <button onClick={() => setGarminMsg(null)}>OK</button>
+        </div>
+      )}
       {meal && <MealFlow api={api} opId={user.id} onClose={() => setMeal(false)} onSaved={bump} />}
       <DrinkSheet
         open={!!drinks}

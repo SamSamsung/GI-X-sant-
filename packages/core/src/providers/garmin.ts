@@ -113,15 +113,15 @@ export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPaylo
     const hrvByDate = new Map((push.hrv ?? []).map((h) => [h.calendarDate, h.lastNightAvg]));
     const bbByDate = new Map(
       (push.stressDetails ?? []).map((s) => {
-        const v = Object.values(s.timeOffsetBodyBatteryValues);
-        return [s.calendarDate, { high: Math.max(...v), low: Math.min(...v) }];
+        const v = Object.values(s.timeOffsetBodyBatteryValues ?? {}).filter((x) => typeof x === 'number');
+        return [s.calendarDate, v.length ? { high: Math.max(...v), low: Math.min(...v) } : undefined];
       }),
     );
     const rhrByDate = new Map((push.dailies ?? []).map((d) => [d.calendarDate, d.restingHeartRateInBeatsPerMinute]));
 
     for (const s of push.sleeps ?? []) {
       const segments: SleepSegment[] = [];
-      for (const [stage, ranges] of Object.entries(s.sleepLevelsMap) as Array<[SleepStage, GarminTimeRange[]]>) {
+      for (const [stage, ranges] of Object.entries(s.sleepLevelsMap ?? {}) as Array<[SleepStage, GarminTimeRange[]]>) {
         for (const r of ranges ?? []) segments.push({ stage, start: iso(r.startTimeInSeconds), end: iso(r.endTimeInSeconds) });
       }
       segments.sort((a, b) => a.start.localeCompare(b.start));
@@ -130,13 +130,13 @@ export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPaylo
         operatorId,
         date: s.calendarDate,
         start: iso(s.startTimeInSeconds),
-        end: iso(s.startTimeInSeconds + s.durationInSeconds + s.awakeDurationInSeconds),
+        end: iso(s.startTimeInSeconds + s.durationInSeconds + (s.awakeDurationInSeconds ?? 0)),
         segments,
         totals: {
-          deep: round(s.deepSleepDurationInSeconds / 60),
-          light: round(s.lightSleepDurationInSeconds / 60),
-          rem: round(s.remSleepInSeconds / 60),
-          awake: round(s.awakeDurationInSeconds / 60),
+          deep: round((s.deepSleepDurationInSeconds ?? 0) / 60),
+          light: round((s.lightSleepDurationInSeconds ?? 0) / 60),
+          rem: round((s.remSleepInSeconds ?? 0) / 60),
+          awake: round((s.awakeDurationInSeconds ?? 0) / 60),
         },
         avgHrv: hrvByDate.get(s.calendarDate),
         restingHr: rhrByDate.get(s.calendarDate),
@@ -154,10 +154,10 @@ export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPaylo
         steps: d.steps,
         activeKcal: d.activeKilocalories,
         restingHr: d.restingHeartRateInBeatsPerMinute,
-        avgStress: d.averageStressLevel >= 0 ? d.averageStressLevel : undefined,
+        avgStress: typeof d.averageStressLevel === 'number' && d.averageStressLevel >= 0 ? d.averageStressLevel : undefined,
         bodyBatteryHigh: bb?.high,
         bodyBatteryLow: bb?.low,
-        intensityMinutes: round((d.moderateIntensityDurationInSeconds + 2 * d.vigorousIntensityDurationInSeconds) / 60),
+        intensityMinutes: round(((d.moderateIntensityDurationInSeconds ?? 0) + 2 * (d.vigorousIntensityDurationInSeconds ?? 0)) / 60),
         provider: 'garmin',
         deviceId: device.id,
         origin: 'auto',
@@ -176,7 +176,7 @@ export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPaylo
         label: a.activityName,
         avgHr: a.averageHeartRateInBeatsPerMinute,
         kcal: a.activeKilocalories,
-        load: trimp(durationMin, a.averageHeartRateInBeatsPerMinute),
+        load: a.averageHeartRateInBeatsPerMinute ? trimp(durationMin, a.averageHeartRateInBeatsPerMinute) : round(durationMin / 2),
         provider: 'garmin',
         origin: 'auto',
       });

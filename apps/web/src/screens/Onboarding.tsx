@@ -50,8 +50,14 @@ export function Onboarding({ api, user, onDone }: { api: Api; user: DemoUser; on
   const finish = async () => {
     setBusy(true);
     try {
-      await api.command(user.id, { type: 'onboarding.complete', personal, goal, provider, layout, consent: scope });
+      // Accès Garmin entreprise : inscription sans montre simulée, puis autorisation réelle chez Garmin
+      const realGarmin = provider === 'garmin' && api.garminEnterprise;
+      await api.command(user.id, { type: 'onboarding.complete', personal, goal, provider: realGarmin ? 'none' : provider, layout, consent: scope });
       haptic([10, 40, 20]);
+      if (realGarmin) {
+        location.href = await api.garminConnect(user.id);
+        return;
+      }
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -114,7 +120,7 @@ export function Onboarding({ api, user, onDone }: { api: Api; user: DemoUser; on
             </div>
             {provider !== 'none' && (
               <p className="w-sub">
-                Une période de calibration de 7 jours démarre : elle établit ta ligne de base, et tes scores sont marqués « provisoires » pendant ce temps. La connexion réelle passe par l'autorisation officielle de la marque. Dans ce prototype, elle est simulée en attendant la validation partenaire Garmin.
+                Une période de calibration de 7 jours démarre : elle établit ta ligne de base, et tes scores sont marqués « provisoires » pendant ce temps. La connexion réelle passe par l'autorisation officielle de la marque.{api.garminEnterprise && provider === 'garmin' ? ' À la fin de l’inscription, tu te connectes sur le site de Garmin et tu choisis ce que tu partages.' : ' Dans ce prototype, elle est simulée en attendant la validation partenaire Garmin.'}
               </p>
             )}
             <button className="btn primary" onClick={next}>{provider === 'none' ? 'Plus tard' : 'Connecter'}</button>

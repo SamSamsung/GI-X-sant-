@@ -1,0 +1,14 @@
+# Déploiement sur le serveur de l'entreprise. Les secrets sont dans .env (copie de .env.example, jamais dans git).
+# Mettre devant un reverse proxy HTTPS (Nginx, Traefik, Caddy…) qui publie GIX_PUBLIC_URL vers le port 8787.
+services:
+  gix:
+    build: .
+    image: gix-sante:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - gix-data:/data
+volumes:
+  gix-data:

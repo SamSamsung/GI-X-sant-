@@ -84,7 +84,7 @@ Principes techniques :
 - **Données capteurs stockées BRUTES**, une entrée par appareil. La conversion au référentiel et l'arbitrage se font à la lecture : un facteur changé recalcule tout l'historique.
 - **`STORE_VERSION` (actuellement 4)** : à incrémenter à chaque changement de structure. `isCompatibleStore` régénère alors les données locales obsolètes. Un oubli a provoqué l'erreur « can't access property "birthDate" », corrigée depuis.
 - **Commandes** : `npm run dev` (API sur le port 8787 + PWA sur le port 5173), `npm run build:demo` (fichier unique `apps/web/dist-demo/index.html`, publié dans l'artifact), `npm test` (19 tests), `npm run typecheck`.
-- **Variables d'environnement** : `ANTHROPIC_API_KEY` (IA repas), `GARMIN_KEY_OP_ZEV` (clé personnelle Garmin de Zev, synchro réelle), `GIX_DATA_FILE` (stockage fichier JSON), `GIX_AUTH=proxy` (+ `GIX_AUTH_USER_HEADER` / `GIX_AUTH_ROLE_HEADER`, par défaut `x-auth-user` / `x-auth-role`).
+- **Variables d'environnement** : `ANTHROPIC_API_KEY` (IA repas), `GARMIN_KEY_OP_ZEV` (clé personnelle Garmin de Zev, synchro réelle), `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET` / `GARMIN_WEBHOOK_TOKEN` / `GIX_PUBLIC_URL` / `GIX_ENCRYPTION_KEY` (Garmin entreprise, voir docs/07-garmin-entreprise.md), `GIX_DATA_FILE` (stockage fichier JSON), `GIX_AUTH=proxy` (+ `GIX_AUTH_USER_HEADER` / `GIX_AUTH_ROLE_HEADER`, par défaut `x-auth-user` / `x-auth-role`).
 - **Modèle Claude utilisé** : `claude-opus-5-5`, sortie structurée (zod), fallback serveur `fallbacks: "default"`.
 
 ## 5. Profils de démonstration

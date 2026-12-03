@@ -2,7 +2,7 @@
   "name": "gix-performance",
   "private": true,
   "version": "0.1.0",
-  "description": "Prototype PWA de performance sportive pour opérateurs, avec suivi médical en arrière-plan",
+  "description": "Prototype PWA de performance sportive pour op\u00e9rateurs, avec suivi m\u00e9dical en arri\u00e8re-plan",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -14,7 +14,8 @@
     "build": "npm run build --workspace @gix/web",
     "build:demo": "npm run build:demo --workspace @gix/web",
     "typecheck": "tsc -p packages/core && tsc -p packages/ai && tsc -p apps/api && tsc -p apps/web",
-    "test": "npm test --workspace @gix/core"
+    "test": "npm test --workspace @gix/core",
+    "test:garmin": "npm run test:garmin --workspace @gix/api"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.15.0",

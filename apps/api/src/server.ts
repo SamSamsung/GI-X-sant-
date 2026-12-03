@@ -39,6 +39,9 @@ import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../.
 import { actorFromProxyHeaders, authMode, issueToken, verifyToken } from './auth';
 import { storeAdapterFromEnv } from './persistence';
 import { RetryQueue } from './queue';
+import { garminConfigFromEnv, registerGarminEnterprise } from './garmin-enterprise';
+import { registerWebApp } from './static';
+import { vaultFromEnv } from './vault';
 
 // Stockage : base interne via un StoreAdapter (GIX_DATA_FILE pour l'adaptateur fichier de référence), sinon démo en mémoire
 const adapter = storeAdapterFromEnv();
@@ -91,10 +94,27 @@ function guard(req: FastifyRequest, reply: FastifyReply, operatorId: string, per
   return true;
 }
 
-app.get('/api/health', async () => ({ ok: true, mode: 'api', ai: aiConfigured(), queue: queue.stats() }));
+// ── Garmin entreprise (Health API) : activé dès que les clés de l'entreprise sont configurées ──
+const garminCfg = garminConfigFromEnv();
+const vault = vaultFromEnv();
+const garmin = garminCfg
+  ? registerGarminEnterprise(app, garminCfg, { store, vault, guard, changed: () => { revision++; persist(); } })
+  : null;
+
+app.get('/api/health', async () => ({ ok: true, mode: 'api', auth: authMode(), ai: aiConfigured(), garmin: { enterprise: !!garmin }, queue: queue.stats(), garminQueue: garmin?.queue.stats() }));
 app.get('/api/revision', async () => ({ revision }));
 
-app.get('/api/demo/users', async () => store.users.map((u) => ({ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, callsign: u.callsign })));
+app.get('/api/demo/users', async (_req, reply) => {
+  // Liste des profils : seulement en démonstration (en production, l'identité vient du SSO)
+  if (authMode() !== 'demo') return reply.code(404).send({ error: 'Connexion de démonstration désactivée' });
+  return store.users.map((u) => ({ id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, callsign: u.callsign }));
+});
+/** Utilisateur connecté (mode proxy : identité transmise par le SSO de l'entreprise). */
+app.get('/api/auth/me', async (req, reply) => {
+  const u = req.actor ? store.users.find((x) => x.id === req.actor!.userId) : undefined;
+  if (!u) return reply.code(401).send({ error: 'Authentification requise' });
+  return { id: u.id, role: u.role, firstName: u.firstName, lastName: u.lastName, callsign: u.callsign };
+});
 app.post<{ Body: { userId: string } }>('/api/auth/demo', async (req, reply) => {
   if (authMode() !== 'demo') return reply.code(404).send({ error: 'Connexion de démonstration désactivée' });
   const u = store.users.find((x) => x.id === req.body?.userId);
@@ -256,6 +276,9 @@ app.get('/api/chief/teams/:teamId/trends', async (req, reply) => {
   if (req.actor?.role !== 'chief') return reply.code(403).send({ error: 'Réservé au rôle chef' });
   return reply.code(501).send({ error: 'Prévu en v2 : tendances agrégées (groupes ≥ 5), jamais de détail individuel' });
 });
+
+// Hébergement autonome : le serveur sert aussi l'application web (GIX_WEB_DIR, ex. apps/web/dist)
+if (process.env.GIX_WEB_DIR) registerWebApp(app, process.env.GIX_WEB_DIR);
 
 const port = Number(process.env.PORT ?? 8787);
 await app.listen({ port, host: '0.0.0.0' });

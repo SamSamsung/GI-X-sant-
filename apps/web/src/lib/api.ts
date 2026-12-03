@@ -57,6 +57,14 @@ export type History<K extends HistoryKind> = Extract<ReturnType<typeof getHistor
 export interface Api {
   mode: 'api' | 'local';
   me: DemoUser | null;
+  /** Accès Garmin entreprise configuré sur le serveur : connexion réelle par autorisation Garmin. */
+  garminEnterprise: boolean;
+  sso?: boolean;
+  /** URL d'autorisation Garmin (l'opérateur y est redirigé, puis revient dans l'app). */
+  garminConnect(opId: string): Promise<string>;
+  garminDisconnect(opId: string): Promise<void>;
+  /** Reprend la session après un aller-retour chez Garmin (onglet courant uniquement). */
+  resume(): DemoUser | null;
   users(): Promise<DemoUser[]>;
   login(user: DemoUser): Promise<void>;
   dashboard(opId: string): Promise<DashboardDTO>;
@@ -108,9 +116,16 @@ async function aiCall<T>(path: string, body: unknown, token: string | null, fall
   return fallback();
 }
 
+const SESSION_KEY = 'gix-session';
+
 class HttpApi implements Api {
   mode = 'api' as const;
   me: DemoUser | null = null;
+  /** Identité fournie par le SSO de l'entreprise (pas de choix de profil, pas de déconnexion locale). */
+  sso = false;
+  constructor(public garminEnterprise = false) {}
+  async garminConnect(id: string) { return (await this.req<{ url: string }>(`/operators/${id}/garmin/connect`, { method: 'POST', body: '{}' })).url; }
+  async garminDisconnect(id: string) { await this.req(`/operators/${id}/garmin`, { method: 'DELETE', body: '{}' }); }
   private token = '';
   private async req<T>(path: string, init?: RequestInit): Promise<T> {
     const r = await fetch(`/api${path}`, {
@@ -124,6 +139,22 @@ class HttpApi implements Api {
   async login(u: DemoUser) {
     this.token = (await this.req<{ token: string }>('/auth/demo', { method: 'POST', body: JSON.stringify({ userId: u.id }) })).token;
     this.me = u;
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token: this.token, me: u }));
+    } catch {
+      /* stockage indisponible : il faudra rechoisir le profil au retour */
+    }
+  }
+  resume() {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? 'null') as { token: string; me: DemoUser } | null;
+      if (!s?.token) return null;
+      this.token = s.token;
+      this.me = s.me;
+      return s.me;
+    } catch {
+      return null;
+    }
   }
   dashboard(id: string) { return this.req<DashboardDTO>(`/operators/${id}/dashboard`); }
   score(id: string, key: ScoreKey) { return this.req<ScoreDetail>(`/operators/${id}/scores/${key}`); }
@@ -164,6 +195,10 @@ const KEY = `gix-demo-store-v${STORE_VERSION}`;
 
 class LocalApi implements Api {
   mode = 'local' as const;
+  garminEnterprise = false;
+  resume() { return null; }
+  async garminConnect(): Promise<string> { throw new Error('Connexion Garmin entreprise disponible uniquement avec le serveur'); }
+  async garminDisconnect() { throw new Error('Connexion Garmin entreprise disponible uniquement avec le serveur'); }
   me: DemoUser | null = null;
   private store: DataStore;
   private channel: BroadcastChannel | null = null;
@@ -271,7 +306,16 @@ export async function createApi(): Promise<Api> {
       const r = await fetch('/api/health', { signal: AbortSignal.timeout(1500) });
       // Un hébergement statique (Vercel, preview) peut renvoyer index.html : on exige le JSON de l'API.
       const body = r.ok && (r.headers.get('content-type') ?? '').includes('json') ? await r.json() : null;
-      if (body?.ok === true) return new HttpApi();
+      if (body?.ok === true) {
+        const api = new HttpApi(body.garmin?.enterprise === true);
+        // Production : l'identité vient du SSO de l'entreprise, pas d'écran de choix de profil
+        if (body.auth === 'proxy') {
+          const me = await fetch('/api/auth/me').then((x) => (x.ok ? (x.json() as Promise<DemoUser>) : null)).catch(() => null);
+          if (me) api.me = me;
+          api.sso = true;
+        }
+        return api;
+      }
     } catch {
       /* pas d'API : mode démo local */
     }

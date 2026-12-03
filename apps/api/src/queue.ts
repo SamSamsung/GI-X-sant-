@@ -35,12 +35,17 @@ export class RetryQueue {
     return { pending: this.jobs.length, dead: this.dead.length, done: this.done.length };
   }
 
+  private running = false;
+  /** Un nouveau travail est traité tout de suite, même si un autre attend sa reprise plus tard. */
   private kick() {
-    if (!this.timer) this.timer = setTimeout(() => this.tick(), 0);
+    if (this.running) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.tick(), 0);
   }
 
   private async tick() {
     this.timer = null;
+    this.running = true;
     const now = Date.now();
     const ready = this.jobs.filter((j) => j.nextAt <= now);
     for (const job of ready) {
@@ -57,6 +62,7 @@ export class RetryQueue {
         } else job.nextAt = Date.now() + 1000 * 4 ** (job.attempts - 1);
       }
     }
+    this.running = false;
     if (this.jobs.length) {
       const next = Math.min(...this.jobs.map((j) => j.nextAt));
       this.timer = setTimeout(() => this.tick(), Math.max(0, next - Date.now()));
