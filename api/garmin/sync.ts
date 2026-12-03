@@ -4,7 +4,7 @@
  * ingère ensuite via la commande `device.sync` (même moteur, mêmes droits).
  * La clé reste côté serveur : variable GARMIN_KEY_<ID> (ex. GARMIN_KEY_OP_ZEV) dans Vercel → Environment Variables.
  */
-import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../packages/core/src/providers/garmin-personal';
+import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../packages/core/src/providers/garmin-personal-client';
 
 type Req = { method?: string; query?: Record<string, string | string[] | undefined> };
 type Res = { status: (code: number) => Res; json: (body: unknown) => void; setHeader: (k: string, v: string) => void };
@@ -19,7 +19,7 @@ export default async function handler(req: Req, res: Res) {
   const key = process.env[garminKeyEnvName(operatorId)];
   if (!key) return res.status(404).json({ error: 'Aucune clé Garmin configurée pour cet opérateur' });
   try {
-    const payload = await fetchGarminPersonal(key, { days: Number(one(req.query?.days) ?? 30) || 30, today: one(req.query?.today) });
+    const payload = await fetchGarminPersonal(key, { days: Number(one(req.query?.days) ?? 30) || 30, today: /^\d{4}-\d{2}-\d{2}$/.test(one(req.query?.today) ?? '') ? one(req.query?.today) : undefined });
     res.status(200).json(payload);
   } catch (e) {
     const status = e instanceof GarminPersonalError ? e.status : 502;

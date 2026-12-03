@@ -26,6 +26,7 @@ import {
   mockRecognize,
   STORE_VERSION,
   toICS,
+  toISODate,
   type AccessLogEntry,
   type Actor,
   type Alert,
@@ -228,7 +229,7 @@ class LocalApi implements Api {
   }
   /** Le serveur (fonction Vercel) tire les données Garmin avec la clé ; le moteur local les ingère. */
   async syncDevice(id: string, deviceId: string) {
-    const r = await fetch(`/api/garmin/sync?operatorId=${encodeURIComponent(id)}&days=30`, { signal: AbortSignal.timeout(65_000) });
+    const r = await fetch(`/api/garmin/sync?operatorId=${encodeURIComponent(id)}&days=30&today=${toISODate(new Date())}`, { signal: AbortSignal.timeout(65_000) });
     const ct = r.headers.get('content-type') ?? '';
     if (!ct.includes('json')) throw new Error('Serveur de synchronisation injoignable');
     const body = await r.json();
