@@ -64,8 +64,8 @@ export function IntakeWidget({ d, bump }: { d: DashboardDTO; bump: boolean }) {
       </div>
       <p className="w-sub" style={{ margin: '10px 0 0', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <Source origin="estimated" />
-        À boire aujourd'hui {fmtL(h.drinkTargetMl)} : {fmtL(h.baseDrinkMl)} de base
-        {h.sweatMl > 0 && ` + ${fmtL(h.sweatMl)} perdus en séance`}
+        À boire aujourd'hui {fmtInt(h.drinkTargetMl)} mL : {fmtInt(h.baseDrinkMl)} mL de base
+        {h.sweatMl > 0 && ` + ${fmtInt(h.sweatMl)} mL perdus en séance`}
         {h.ambientTempC !== undefined ? ` (${Math.round(h.ambientTempC)} °C)` : ''}
         {h.hot && (
           <span className="pill amber" style={{ padding: '2px 8px' }}>
@@ -77,7 +77,7 @@ export function IntakeWidget({ d, bump }: { d: DashboardDTO; bump: boolean }) {
         <ul className="w-sub" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
           {h.sessions.map((x) => (
             <li key={x.activityId}>
-              {x.label} : {x.ml} mL perdus ({x.source === 'watch' ? 'mesure de la montre' : 'estimé sur l’effort'})
+              {x.label} : {x.ml} mL perdus ({x.source === 'watch' ? 'estimation de la montre' : 'estimé sur l’effort'})
             </li>
           ))}
         </ul>
