@@ -64,13 +64,24 @@ export function IntakeWidget({ d, bump }: { d: DashboardDTO; bump: boolean }) {
       </div>
       <p className="w-sub" style={{ margin: '10px 0 0', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
         <Source origin="estimated" />
-        Besoin estimé {fmtL(h.needMl)} (activité{h.sweatMl ? `, ~${fmtL(h.sweatMl)} de sueur` : ''}{h.ambientTempC !== undefined ? `, ${Math.round(h.ambientTempC)} °C` : ''})
+        À boire aujourd'hui {fmtL(h.drinkTargetMl)} : {fmtL(h.baseDrinkMl)} de base
+        {h.sweatMl > 0 && ` + ${fmtL(h.sweatMl)} perdus en séance`}
+        {h.ambientTempC !== undefined ? ` (${Math.round(h.ambientTempC)} °C)` : ''}
         {h.hot && (
           <span className="pill amber" style={{ padding: '2px 8px' }}>
             <Sun size={12} aria-hidden /> Forte chaleur
           </span>
         )}
       </p>
+      {h.sessions.length > 0 && (
+        <ul className="w-sub" style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+          {h.sessions.map((x) => (
+            <li key={x.activityId}>
+              {x.label} : {x.ml} mL perdus ({x.source === 'watch' ? 'mesure de la montre' : 'estimé sur l’effort'})
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="w-sub" style={{ margin: '8px 0 0' }}>
         {h.drinks} boisson{h.drinks > 1 ? 's' : ''}{h.electrolytes ? ` dont ${h.electrolytes} avec électrolytes` : ''} · trait noir = objectif à cette heure-ci · « + Boisson » et « Photo repas » sont sous ton pouce
       </p>

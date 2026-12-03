@@ -39,7 +39,7 @@ export function useCountUp(target: number | null, duration = 1100, delay = 0) {
 }
 
 export const fmtInt = (n: number) => Math.round(n).toLocaleString('fr-FR');
-export const fmtL = (ml: number) => `${(ml / 1000).toFixed(1).replace('.', ',')} L`;
+export const fmtL = (ml: number) => (Math.abs(ml) < 1000 ? `${Math.round(ml)} mL` : `${(ml / 1000).toFixed(1).replace('.', ',')} L`);
 export const fmtHm = (min: number) => `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, '0')}`;
 export const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 export const hourOf = (iso: string) => {

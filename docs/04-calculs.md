@@ -174,10 +174,13 @@ Le dégradé est continu : rouge 0, rouge doux 30, orange 45, orange-jaune 60, j
 ## 4.4 Hydratation et glycémie estimées
 
 **Hydratation** (`hydration.ts`) :
-- `besoin = 35 mL × poids + sueur + chaleur` ;
-- `sueur = kcal d'effort ÷ 700 × 1 000 mL × (1 + 0,04 × (T − 24))` si la température dépasse 24 °C ;
+- `besoin = 35 mL × poids + chaleur + eau perdue en séance` ;
+- **eau perdue en séance**, séance par séance :
+  - la valeur de la montre quand elle la donne (Garmin : « eau perdue estimée ») ;
+  - sinon `kcal d'effort ÷ 700 × 1 000 mL × (1 + 0,04 × (T − 24))`, le facteur chaleur ne s'appliquant qu'au-delà de 24 °C ;
 - `chaleur = (T − 26) × 70 mL` au-delà de 26 °C ;
-- **part à boire** = 80 % du besoin, le reste vient des aliments ;
+- **à boire** = `80 % × (35 mL × poids + chaleur)` + **100 % de l'eau perdue en séance**. Les aliments apportent environ 20 % de l'eau de base, mais ne compensent pas la sueur : elle se boit en entier ;
+- le tableau de bord affiche le détail : base, eau perdue par séance et son origine (montre ou estimation) ;
 - la « forte chaleur » est signalée à partir de 27 °C.
 
 **Impact glycémique estimé** (`nutrition.ts`) — il n'y a pas de capteur, donc la courbe est **sans valeur en g/L** :

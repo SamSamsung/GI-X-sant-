@@ -268,3 +268,29 @@ test('les scores réagissent tout de suite : séance → Forme, nuit au réveil 
   // … et Santé suit
   assert.notEqual(scores(morning).sante.value, null);
 });
+
+test('hydratation : l’eau perdue en séance (valeur de la montre, sinon estimée) s’ajoute entièrement à l’objectif boisson', () => {
+  const t = new Date(now);
+  t.setHours(21, 0, 0, 0);
+  const s = buildDemoStore(t);
+  const zev = { userId: DEMO_IDS.zev, role: 'operator' as const };
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const gmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
+  const sync = (activities: unknown[]) =>
+    dispatch(s, zev, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload: { from: iso(t), to: iso(t), dailies: [], sleeps: [], hrv: [], activities } }, t);
+  const hyd = () => buildDashboard(s, DEMO_IDS.zev, t).intake.hydration;
+  const h0 = hyd();
+  assert.equal(h0.sweatMl, 0);
+  assert.equal(h0.drinkTargetMl, h0.baseDrinkMl);
+  // Séance avec l'eau perdue mesurée par la montre (Garmin « waterEstimated » = 600 mL)
+  sync([{ activityId: 1, activityName: 'Course', startTimeGMT: gmt(new Date(t.getTime() - 3 * 3600_000)), activityType: { typeKey: 'running' }, duration: 3600, averageHR: 155, calories: 700, waterEstimated: 600 }]);
+  const h1 = hyd();
+  assert.deepEqual(h1.sessions.map((x) => [x.ml, x.source]), [[600, 'watch']]);
+  assert.equal(h1.drinkTargetMl - h1.baseDrinkMl, 600);
+  // Séance sans valeur montre : estimée sur l'effort (~1 L pour 700 kcal)
+  sync([{ activityId: 2, activityName: 'Vélo', startTimeGMT: gmt(new Date(t.getTime() - 1 * 3600_000)), activityType: { typeKey: 'cycling' }, duration: 1800, averageHR: 140, calories: 350 }]);
+  const h2 = hyd();
+  assert.equal(h2.sessions.length, 2);
+  assert.deepEqual(h2.sessions.find((x) => x.source === 'estimated')?.ml, 500);
+  assert.equal(h2.drinkTargetMl - h2.baseDrinkMl, 1100);
+});

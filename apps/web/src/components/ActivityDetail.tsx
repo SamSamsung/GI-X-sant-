@@ -170,7 +170,7 @@ export function ActivityDetail({ api, opId, act }: { api: Api; opId: string; act
   if (st.steps) tiles.push({ label: 'Pas', value: fmtInt(st.steps) });
   if (st.intensityMin) tiles.push({ label: 'Minutes intenses', value: `${st.intensityMin.moderate + 2 * st.intensityMin.vigorous}`, sub: `${plural(st.intensityMin.vigorous, 'vigoureuse')} · ${plural(st.intensityMin.moderate, 'modérée')} (les vigoureuses comptent double)` });
   tiles.push({ label: 'Charge', value: `${act.load}`, sub: act.rpe ? `effort ressenti ${act.rpe}/10` : 'calculée sur la FC' });
-  if (st.waterMl) tiles.push({ label: 'Eau perdue (est.)', value: `${fmtInt(st.waterMl)} mL` });
+  if (st.waterMl) tiles.push({ label: 'Eau perdue (est. montre)', value: `${fmtInt(st.waterMl)} mL`, sub: 'ajoutée à ton objectif boisson du jour' });
   if (st.laps) tiles.push({ label: 'Tours', value: `${st.laps}` });
 
   return (

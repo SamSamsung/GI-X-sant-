@@ -78,7 +78,7 @@ export function computeReminders(store: DataStore, operatorId: string, now = new
     return end <= now.getTime() && now.getTime() - end < 2 * 3_600_000;
   });
   if ((hyd.hot || recentSession) && hyd.drunkMl < hyd.drinkTargetMl * frac * 0.7)
-    add('hydration', hyd.hot ? 'heat' : 'session', hyd.hot ? `Il fait ${Math.round(hyd.ambientTempC ?? 30)} °C : pense à boire` : 'Après ta séance, une boisson ?', `Besoin estimé aujourd’hui : ${(hyd.needMl / 1000).toFixed(1).replace('.', ',')} L.`, 'drink');
+    add('hydration', hyd.hot ? 'heat' : 'session', hyd.hot ? `Il fait ${Math.round(hyd.ambientTempC ?? 30)} °C : pense à boire` : 'Après ta séance, une boisson ?', `À boire aujourd’hui : ${(hyd.drinkTargetMl / 1000).toFixed(1).replace('.', ',')} L.`, 'drink');
 
   // Photo du déjeuner (après 13 h 30, si aucun repas noté)
   if (h >= 13.5 && h < 16 && !(ctx.meals.get(today)?.length)) add('meal_photo', 'lunch', 'Une photo de ton déjeuner ?', 'Ça aide à calculer tes protéines du jour.', 'meal');

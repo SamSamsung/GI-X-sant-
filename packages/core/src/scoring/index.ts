@@ -294,7 +294,7 @@ export function scoreNutrition(ctx: OpContext, date: ISODate): ScoreResult {
     { id: 'protein', label: 'Protéines', weight: 30, value: proteinS, origin: 'estimated', hint: hasMeals ? `${Math.round(tot.proteinG)} g sur ${t.proteinG} g` : 'Aucun repas photographié' },
     { id: 'kcal', label: 'Énergie', weight: 20, value: kcalS, origin: 'estimated', hint: hasMeals ? `${Math.round(tot.kcal)} kcal sur ${t.kcal}` : '—' },
     { id: 'macros', label: 'Équilibre glucides / lipides', weight: 20, value: macroS, origin: 'estimated', hint: hasMeals ? `G ${Math.round(tot.carbsG)} g · L ${Math.round(tot.fatG)} g` : '—' },
-    { id: 'hydration', label: 'Hydratation', weight: 30, value: hydS, origin: 'estimated', hint: hyd.drunkMl ? `${(hyd.drunkMl / 1000).toFixed(1).replace('.', ',')} L bu · besoin estimé ${(hyd.needMl / 1000).toFixed(1).replace('.', ',')} L` : 'Aucune boisson notée' },
+    { id: 'hydration', label: 'Hydratation', weight: 30, value: hydS, origin: 'estimated', hint: hyd.drunkMl ? `${(hyd.drunkMl / 1000).toFixed(1).replace('.', ',')} L bu · à boire ${(hyd.drinkTargetMl / 1000).toFixed(1).replace('.', ',')} L` : 'Aucune boisson notée' },
   ];
   return aggregate('nutrition', components, { freshness: 1, provisional: false });
 }
