@@ -52,7 +52,7 @@ Le profil **ZEV** n'a aucune donnée fictive : sa montre est lue en direct via l
   (nom général : `GARMIN_KEY_<ID_OPÉRATEUR>`). Vercel → Settings → Environment Variables, puis redéploie.
 - Sur Vercel : `api/garmin/sync.ts` tire 30 jours (résumés quotidiens, nuits, VFC, séances) ; le navigateur les ingère
   avec la commande `device.sync`. Sur l'API locale : `POST /api/operators/:id/devices/:deviceId/sync`.
-- Synchro à l'ouverture de l'app, toutes les 15 min, et via « Synchroniser » (Profil → Mes appareils). Le Doc la déclenche aussi.
+- Synchro à l'ouverture de l'app, à chaque retour au premier plan, toutes les 5 min, et via « Synchroniser » (Profil → Mes appareils). Le Doc la déclenche aussi.
 - En local, Node doit passer par le proxy si besoin : `NODE_USE_ENV_PROXY=1`.
 - État : `GARMIN_KEY_OP_ZEV` est configurée dans Vercel (production). Après tout changement de variable, il faut un nouveau déploiement (push ou « Redeploy »).
 - Production : clés stockées chiffrées dans la base interne, et la route protégée par l'authentification interne

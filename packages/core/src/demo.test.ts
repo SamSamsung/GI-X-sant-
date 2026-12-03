@@ -230,3 +230,41 @@ test('Zev : synchro Garmin Connect réelle (clé personnelle) ingérée, puis to
   dispatch(store, { userId: DEMO_IDS.doc, role: 'doc' }, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now);
   assert.throws(() => dispatch(store, { userId: DEMO_IDS.lucas, role: 'operator' }, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload }, now), CommandError);
 });
+
+test('les scores réagissent tout de suite : séance → Forme, nuit au réveil → Sommeil, douleur → Douleur', () => {
+  // Opérateur « neuf » branché sur une vraie montre (format Garmin Connect personnel), à 21 h
+  const t = new Date(now);
+  t.setHours(21, 0, 0, 0);
+  const s = buildDemoStore(t);
+  const zev = { userId: DEMO_IDS.zev, role: 'operator' as const };
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const day = (n: number) => iso(new Date(t.getTime() - n * 86_400_000));
+  const sync = (p: Partial<{ dailies: unknown[]; sleeps: unknown[]; activities: unknown[] }>, at = t) =>
+    dispatch(s, zev, DEMO_IDS.zev, { type: 'device.sync', id: 'dev_zev_garmin', payloadType: 'personal_api', payload: { from: day(6), to: day(0), dailies: [], sleeps: [], hrv: [], activities: [], ...p } }, at);
+  const scores = (at = t) => buildDashboard(s, DEMO_IDS.zev, at).scores;
+  sync({ dailies: [0, 1, 2, 3, 4, 5].map((n) => ({ calendarDate: day(n), movement: { steps: { value: 9000 } }, calories: { burnedActive: 400 }, heartRate: { restingValue: 62 }, bodyBattery: { minValue: 30, maxValue: 75 } })) });
+  const f0 = scores().forme.value;
+
+  // 1. Séance enregistrée aujourd'hui → Forme bouge immédiatement
+  const gmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
+  sync({ activities: [{ activityId: 1, activityName: 'Course', startTimeGMT: gmt(new Date(t.getTime() - 2 * 3600_000)), activityType: { typeKey: 'running' }, duration: 1800, averageHR: 150, calories: 300 }] });
+  const f1 = scores().forme.value;
+  assert.ok(f0 !== null && f1 !== null && f1 > f0, `Forme ${f0} → ${f1}`);
+
+  // 2. Nuit reçue au réveil (le lendemain, 7 h) → Sommeil passe de « pas de donnée » à une valeur
+  const morning = new Date(t.getTime() + 10 * 3600_000);
+  assert.equal(scores(morning).sommeil.value, null);
+  const wakeDate = iso(morning);
+  const bed = new Date(morning.getTime() - 8 * 3600_000).getTime();
+  sync({ sleeps: [{ calendarDate: wakeDate, sleepTimeSeconds: 7 * 3600, sleepStartTimestampGMT: bed, sleepEndTimestampGMT: morning.getTime(), deepSleepSeconds: 5400, lightSleepSeconds: 13000, remSleepSeconds: 6800, awakeSleepSeconds: 1500 }] }, morning);
+  const sl = scores(morning).sommeil.value;
+  assert.ok(sl !== null && sl > 0, `Sommeil → ${sl}`);
+
+  // 3. Douleur signalée → Douleur baisse immédiatement
+  const d0 = scores(morning).douleur.value;
+  dispatch(s, zev, DEMO_IDS.zev, { type: 'pain.add', pains: [{ zone: 'knee_l', intensity: 3 }] }, morning);
+  const d1 = scores(morning).douleur.value;
+  assert.ok(d1 !== null && (d0 === null || d1 < d0), `Douleur ${d0} → ${d1}`);
+  // … et Santé suit
+  assert.notEqual(scores(morning).sante.value, null);
+});

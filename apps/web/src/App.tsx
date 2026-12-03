@@ -72,7 +72,7 @@ export function App() {
     api.profile(user.id).then((v) => setNeedsOnboarding(!v.profile.onboardedAt));
   }, [api, user, rev]);
 
-  // Appareils connectés pour de vrai (Garmin Connect) : synchro à l'ouverture puis toutes les 15 min
+  // Appareils connectés pour de vrai (Garmin Connect) : synchro à l'ouverture, au retour au premier plan et toutes les 5 min
   useAutoSync(api, user?.role === 'operator' && needsOnboarding === false ? user.id : null, bump);
 
   if (!api) return <div className="screen" aria-busy="true" />;
