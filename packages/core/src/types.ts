@@ -275,6 +275,52 @@ export interface Activity {
   provider: ProviderId;
   origin: DataOrigin;
   edited?: EditInfo;
+  /** Tout ce que la montre a mesuré pendant la séance (quand le fournisseur le donne). */
+  stats?: ActivityStats;
+}
+
+/** Mesures détaillées d'une séance (montre). Tous les champs sont facultatifs : chaque marque en donne plus ou moins. */
+export interface ActivityStats {
+  /** Identifiant de la séance chez le fournisseur (pour charger les courbes et le tracé à la demande). */
+  externalId?: string;
+  end?: ISODateTime;
+  location?: string;
+  distanceM?: number;
+  movingMin?: number;
+  avgSpeedMs?: number;
+  maxSpeedMs?: number;
+  maxHr?: number;
+  elevGainM?: number;
+  elevLossM?: number;
+  minElevM?: number;
+  maxElevM?: number;
+  avgCadence?: number;
+  maxCadence?: number;
+  strideCm?: number;
+  steps?: number;
+  /** Minutes passées dans chaque zone cardiaque, de la zone 1 (très facile) à la zone 5 (maximale). */
+  hrZonesMin?: [number, number, number, number, number];
+  /** Meilleurs temps (secondes) sur 1 km et sur 1 mile. */
+  fastest1kSec?: number;
+  fastestMileSec?: number;
+  laps?: number;
+  /** Eau perdue estimée (mL). */
+  waterMl?: number;
+  intensityMin?: { moderate: number; vigorous: number };
+  /** Record personnel battu pendant la séance. */
+  pr?: boolean;
+  /** Courbes et tracé disponibles à la demande. */
+  hasDetails?: boolean;
+}
+
+/** Courbes d'une séance, chargées à la demande (non stockées : le tracé GPS est une donnée sensible). */
+export interface ActivityDetails {
+  /** Points le long de la séance : distance (km), temps (min), FC, allure (s/km), cadence, altitude (m). */
+  points: Array<{ km: number; min: number; hr?: number; pace?: number; cadence?: number; elev?: number }>;
+  /** Tracé (lat, lon), affiché sans fond de carte. */
+  route: Array<[number, number]>;
+  /** Temps par kilomètre complet (+ dernier morceau). */
+  splits: Array<{ km: number; distM: number; sec: number; paceSec: number; hr?: number; elevDeltaM?: number }>;
 }
 
 export interface GlucoseSample {

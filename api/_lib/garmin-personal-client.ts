@@ -106,3 +106,22 @@ export async function fetchGarminPersonal(apiKey: string, opts: { days?: number;
  * Prototype : variable d'environnement du serveur (jamais dans le dépôt). Production : coffre / base interne chiffrée.
  */
 export const garminKeyEnvName = (operatorId: string) => `GARMIN_KEY_${operatorId.toUpperCase().replace(/[^A-Z0-9]/g, '_')}`;
+
+/**
+ * Courbes (FC, allure, cadence, altitude) et tracé d'UNE séance, à la demande.
+ * Réponse Garmin brute ; la conversion se fait dans l'app (parseGarminActivityDetails).
+ */
+export async function fetchGarminActivityDetails(apiKey: string, activityId: string, opts: { base?: string; fetch?: Fetch } = {}): Promise<unknown> {
+  if (!/^\d{1,20}$/.test(activityId)) throw new GarminPersonalError(400, 'Identifiant de séance invalide');
+  const f = opts.fetch ?? fetch;
+  const base = opts.base ?? GARMIN_PERSONAL_BASE;
+  const token = await accessToken(apiKey, base, f);
+  const res = await f(`${base}/activity-service/activity/${activityId}/details?maxChartSize=400&maxPolylineSize=400`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}` } });
+  if (res.status === 401) {
+    tokens.clear();
+    throw new GarminPersonalError(401, 'Jeton Garmin expiré ou révoqué');
+  }
+  if (res.status === 404) throw new GarminPersonalError(404, 'Séance introuvable chez Garmin');
+  if (!res.ok) throw new GarminPersonalError(502, `Garmin indisponible (HTTP ${res.status})`);
+  return res.json();
+}

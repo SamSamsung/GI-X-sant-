@@ -27,6 +27,9 @@ import {
   STORE_VERSION,
   toICS,
   toISODate,
+  parseGarminActivityDetails,
+  type ActivityDetails,
+  type GpActivityDetailsRaw,
   type AccessLogEntry,
   type Actor,
   type Alert,
@@ -79,6 +82,8 @@ export interface Api {
   /** Export complet (droit d'accès / portabilité). */
   exportData(opId: string): Promise<unknown>;
   command(opId: string, cmd: Command): Promise<unknown>;
+  /** Courbes et tracé d'une séance (montre connectée), chargés à la demande. */
+  activityDetails(opId: string, externalId: string): Promise<ActivityDetails>;
   /** Synchro réelle d'un appareil connecté (clé Garmin côté serveur). */
   syncDevice(opId: string, deviceId: string): Promise<SyncResult>;
   myAudit(): Promise<AuditRow[]>;
@@ -167,6 +172,7 @@ class HttpApi implements Api {
   async orgCommand(command: OrgCommand) { return (await this.req<{ result: unknown }>('/normalization/commands', { method: 'POST', body: JSON.stringify({ command }) })).result; }
   exportData(id: string) { return this.req<unknown>(`/operators/${id}/export`); }
   async command(id: string, command: Command) { return (await this.req<{ result: unknown }>(`/operators/${id}/commands`, { method: 'POST', body: JSON.stringify({ command }) })).result; }
+  async activityDetails(id: string, ext: string) { return parseGarminActivityDetails(await this.req<GpActivityDetailsRaw>(`/operators/${id}/activities/${encodeURIComponent(ext)}/details`)); }
   async syncDevice(id: string, deviceId: string) { return (await this.req<{ result: SyncResult }>(`/operators/${id}/devices/${deviceId}/sync`, { method: 'POST', body: '{}' })).result; }
   myAudit() { return this.req<AuditRow[]>('/me/audit'); }
   operatorAudit(id: string) { return this.req<AuditRow[]>(`/operators/${id}/audit`); }
@@ -261,6 +267,13 @@ class LocalApi implements Api {
     const result = dispatch(this.store, this.actor, id, cmd, new Date());
     this.save();
     return structuredClone(result);
+  }
+  async activityDetails(id: string, ext: string) {
+    const r = await fetch(`/api/garmin/activity?operatorId=${encodeURIComponent(id)}&activityId=${encodeURIComponent(ext)}`, { signal: AbortSignal.timeout(30_000) });
+    if (!(r.headers.get('content-type') ?? '').includes('json')) throw new Error('Détail indisponible hors connexion');
+    const body = await r.json();
+    if (!r.ok) throw new Error(body?.error ?? `Détail indisponible (HTTP ${r.status})`);
+    return parseGarminActivityDetails(body as GpActivityDetailsRaw);
   }
   /** Le serveur (fonction Vercel) tire les données Garmin avec la clé ; le moteur local les ingère. */
   async syncDevice(id: string, deviceId: string) {

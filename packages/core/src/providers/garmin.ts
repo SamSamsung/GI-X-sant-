@@ -8,7 +8,7 @@
  *  - L'accès nécessite une validation partenaire Garmin : en attendant, `mockGarminPayloads` produit des
  *    payloads au format réel pour que la démo tourne sans clés.
  */
-import type { Activity, SleepSegment, SleepSession, SleepStage } from '../types';
+import type { Activity, ActivityStats, SleepSegment, SleepSession, SleepStage } from '../types';
 import { round, toISODate, type Rng } from '../util';
 import { simulateHypnogram, type SimDay } from './sim';
 import { emptyBatch, type DataProviderAdapter } from './types';
@@ -75,6 +75,17 @@ export interface GarminActivity {
   durationInSeconds: number;
   averageHeartRateInBeatsPerMinute: number;
   activeKilocalories: number;
+  // Champs complémentaires du Health API (présents selon la montre et le sport)
+  distanceInMeters?: number;
+  averageSpeedInMetersPerSecond?: number;
+  maxSpeedInMetersPerSecond?: number;
+  maxHeartRateInBeatsPerMinute?: number;
+  totalElevationGainInMeters?: number;
+  totalElevationLossInMeters?: number;
+  averageRunCadenceInStepsPerMinute?: number;
+  maxRunCadenceInStepsPerMinute?: number;
+  averageBikeCadenceInRoundsPerMinute?: number;
+  steps?: number;
 }
 
 /** Corps d'un webhook push Garmin : `{ "<summaryType>": [ ... ] }`. */
@@ -179,11 +190,32 @@ export const garminAdapter: DataProviderAdapter<GarminPush | GarminPersonalPaylo
         load: a.averageHeartRateInBeatsPerMinute ? trimp(durationMin, a.averageHeartRateInBeatsPerMinute) : round(durationMin / 2),
         provider: 'garmin',
         origin: 'auto',
+        stats: pushStats(a),
       });
     }
     return out;
   },
 };
+
+/** Mesures détaillées d'une séance reçue par webhook (on garde ce qui est présent). */
+function pushStats(a: GarminActivity): ActivityStats {
+  const r = (x: number | undefined, k = 1) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x * k) / k : undefined);
+  const st: ActivityStats = {
+    externalId: String(a.activityId ?? a.summaryId),
+    end: iso(a.startTimeInSeconds + a.durationInSeconds),
+    distanceM: r(a.distanceInMeters),
+    avgSpeedMs: r(a.averageSpeedInMetersPerSecond, 1000),
+    maxSpeedMs: r(a.maxSpeedInMetersPerSecond, 1000),
+    maxHr: r(a.maxHeartRateInBeatsPerMinute),
+    elevGainM: r(a.totalElevationGainInMeters),
+    elevLossM: r(a.totalElevationLossInMeters),
+    avgCadence: r(a.averageRunCadenceInStepsPerMinute ?? a.averageBikeCadenceInRoundsPerMinute),
+    maxCadence: r(a.maxRunCadenceInStepsPerMinute),
+    steps: r(a.steps),
+  };
+  for (const k of Object.keys(st) as Array<keyof ActivityStats>) if (st[k] === undefined) delete st[k];
+  return st;
+}
 
 /** Charge d'entraînement simplifiée (TRIMP de Banister, FCmax 190 / FCrepos 55 par défaut). */
 export function trimp(durationMin: number, avgHr: number, hrRest = 55, hrMax = 190) {

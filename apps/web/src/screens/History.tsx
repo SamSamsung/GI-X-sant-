@@ -21,6 +21,7 @@ import {
 import { fmtVolume } from '../components/DrinkIcon';
 import { EditedBadge, Field, fromLocalInput, Stepper, toLocalInput } from '../components/Form';
 import { Sheet } from '../components/Sheet';
+import { ActivityDetail } from '../components/ActivityDetail';
 import { Source } from '../components/Source';
 import type { Api, History as H } from '../lib/api';
 import { fmtHm, fmtInt, fmtTime } from '../lib/ui';
@@ -142,7 +143,13 @@ export function HistoryForme({ api, opId, rev, onChanged }: Props) {
       <Sheet open={!!act} onClose={() => setAct(null)} label="Séance">
         {act && (
           <>
-            <h2>{act.isNew ? 'Nouvelle séance' : 'Corriger la séance'}</h2>
+            <h2>{act.isNew ? 'Nouvelle séance' : act.label || 'Séance'}</h2>
+            {!act.isNew && act.id && (
+              <>
+                <ActivityDetail api={api} opId={opId} act={act as Activity} />
+                <h3 style={{ margin: '20px 0 8px', fontSize: 16 }}>Corriger la séance</h3>
+              </>
+            )}
             {act.isNew && (
               <Field label="Début">
                 <input className="input" type="datetime-local" value={toLocalInput(act.start!)} onChange={(e) => e.target.value && setAct({ ...act, start: fromLocalInput(e.target.value) })} />

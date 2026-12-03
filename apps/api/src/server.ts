@@ -35,7 +35,7 @@ import {
   type ScoreKey,
 } from '@gix/core';
 import { aiConfigured, handleAi } from '@gix/ai';
-import { fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../../api/_lib/garmin-personal-client';
+import { fetchGarminActivityDetails, fetchGarminPersonal, garminKeyEnvName, GarminPersonalError } from '../../../api/_lib/garmin-personal-client';
 import { actorFromProxyHeaders, authMode, issueToken, verifyToken } from './auth';
 import { storeAdapterFromEnv } from './persistence';
 import { RetryQueue } from './queue';
@@ -261,6 +261,18 @@ app.post<{ Params: { id: string; deviceId: string }; Querystring: { days?: strin
     return { result };
   } catch (e) {
     if (e instanceof CommandError) return reply.code(e.status).send({ error: e.message });
+    return reply.code(e instanceof GarminPersonalError ? e.status : 502).send({ error: (e as Error).message });
+  }
+});
+
+/** Courbes et tracé d'une séance (clé personnelle Garmin), à la demande ; rien n'est stocké. */
+app.get<{ Params: { id: string; garminId: string } }>('/api/operators/:id/activities/:garminId/details', async (req, reply) => {
+  if (!guard(req, reply, req.params.id, 'score:read', 'Consultation du détail d\'une séance')) return;
+  const key = process.env[garminKeyEnvName(req.params.id)];
+  if (!key) return reply.code(404).send({ error: 'Détail non disponible pour cette montre' });
+  try {
+    return await fetchGarminActivityDetails(key, req.params.garminId);
+  } catch (e) {
     return reply.code(e instanceof GarminPersonalError ? e.status : 502).send({ error: (e as Error).message });
   }
 });
