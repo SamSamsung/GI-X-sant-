@@ -54,7 +54,7 @@ export interface DashboardDTO {
   goal: { type: string; label: string };
   glucose:
     | { mode: 'cgm'; unit: 'g/L'; target: [number, number]; points: Array<{ t: string; v: number }>; meals: MealPin[]; last?: number; timeInRange?: number }
-    | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel }>; meals: MealPin[]; peakLevel: GlycemicLevel | null };
+    | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel; forecast?: boolean }>; meals: MealPin[]; peakLevel: GlycemicLevel | null; peakAt?: string; peakForecast?: boolean };
   sleep: null | { session: SleepSession; segments: SleepSegment[]; asleepMin: number; score: number | null; origin: DataOrigin; provisional: boolean };
   intake: {
     totals: Macros;
@@ -176,7 +176,8 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     const nowH = day === ctx.today ? now.getHours() + now.getMinutes() / 60 : 24;
     const pts = estimatedGlycemicCurve(day, meals, nowH);
     const peak = pts.reduce<'low' | 'moderate' | 'high' | null>((a, p) => (p.level === 'high' || a === 'high' ? 'high' : p.level === 'moderate' || a === 'moderate' ? 'moderate' : 'low'), null);
-    glucose = { mode: 'estimated', points: pts, meals: mealPins(meals), peakLevel: meals.length ? peak : null };
+    const top = pts.reduce<(typeof pts)[number] | undefined>((a, p) => (!a || p.v > a.v ? p : a), undefined);
+    glucose = { mode: 'estimated', points: pts, meals: mealPins(meals), peakLevel: meals.length ? peak : null, peakAt: meals.length ? top?.t : undefined, peakForecast: meals.length ? !!top?.forecast : undefined };
   }
 
   // Sommeil

@@ -7,6 +7,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ACTIVITY_LABELS,
+  findFood,
+  FOOD_DB,
   mealItemView,
   scaleItem,
   ZONE_LABELS,
@@ -377,6 +379,30 @@ export function HistoryNutrition({ api, opId, rev, onChanged, onAddMeal, onAddDr
     onChanged();
   });
   const [meal, setMeal] = useState<{ m: Meal; label: string; items: MealItemInput[] } | null>(null);
+  const [adding, setAdding] = useState<{ name: string; grams: number; busy?: boolean } | null>(null);
+  const [addError, setAddError] = useState('');
+  const openMeal = (m: Meal) => {
+    setAdding(null);
+    setAddError('');
+    setMeal({ m, label: m.label, items: m.items.map(mealItemView) });
+  };
+  /** Ajoute un plat au repas en cours d'édition : macros calculées comme à la saisie (IA, sinon référentiel). */
+  const addDish = async () => {
+    if (!meal || !adding?.name.trim()) return;
+    const name = adding.name.trim();
+    setAdding({ ...adding, busy: true });
+    setAddError('');
+    try {
+      const n = await api.mealNutrition({ dish: meal.label, items: [{ name, emoji: findFood(name)?.[1].emoji ?? '🍽️', grams: adding.grams }] });
+      const it = n.items[0];
+      if (!it) throw new Error('Aliment non reconnu');
+      setMeal({ ...meal, items: [...meal.items, { ...it, emoji: it.emoji ?? findFood(name)?.[1].emoji ?? '🍽️' }] });
+      setAdding(null);
+    } catch (e) {
+      setAddError((e as Error).message);
+      setAdding({ ...adding, busy: false });
+    }
+  };
   const [drink, setDrink] = useState<HydrationLog | null>(null);
   if (!h) return null;
   const kcal = (m: Meal) => Math.round(m.items.filter((i) => !i.removed).reduce((a, i) => a + i.base.kcal * i.portion, 0));
@@ -392,7 +418,7 @@ export function HistoryNutrition({ api, opId, rev, onChanged, onAddMeal, onAddDr
         <div className="hist-day" key={d.date}>
           <h3>{dayLabel(d.date)}</h3>
           {d.meals.map((m) => (
-            <button className="hist-row" key={m.id} onClick={() => setMeal({ m, label: m.label, items: m.items.map(mealItemView) })}>
+            <button className="hist-row" key={m.id} onClick={() => openMeal(m)}>
               <span>
                 <span className="t">
                   <Source origin={m.origin} /> {m.label} {byWho(m.edited)} <NewBadge area="home" at={m.at} by={m.addedBy} />
@@ -420,7 +446,7 @@ export function HistoryNutrition({ api, opId, rev, onChanged, onAddMeal, onAddDr
         {meal && (
           <>
             <h2>Modifier le repas</h2>
-            <p className="lead">Ajuste les quantités : les apports sont recalculés au prorata.</p>
+            <p className="lead">Ajuste les quantités ou ajoute un plat : les apports sont recalculés.</p>
             <Field label="Nom">
               <input className="input" value={meal.label} maxLength={80} onChange={(e) => setMeal({ ...meal, label: e.target.value })} />
             </Field>
@@ -436,7 +462,41 @@ export function HistoryNutrition({ api, opId, rev, onChanged, onAddMeal, onAddDr
                 </button>
               </div>
             ))}
-            <button className="btn primary" style={{ marginTop: 14 }} onClick={async () => (await run({ type: 'meal.update', id: meal.m.id, label: meal.label, items: meal.items })) && setMeal(null)}>
+            {adding ? (
+              <div className="card" style={{ marginTop: 12 }}>
+                <Field label="Plat à ajouter">
+                  <input className="input" autoFocus value={adding.name} maxLength={60} placeholder="ex. yaourt, pain, frites…" onChange={(e) => setAdding({ ...adding, name: e.target.value })} />
+                </Field>
+                <div className="chips-row" style={{ marginBottom: 10 }}>
+                  {Object.values(FOOD_DB).filter((f) => !adding.name.trim() || f.name.toLowerCase().includes(adding.name.trim().toLowerCase())).slice(0, 10).map((f) => (
+                    <button key={f.name} className="chip-btn" onClick={() => setAdding({ ...adding, name: f.name })}>
+                      {f.emoji} {f.name}
+                    </button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Stepper label="Quantité du plat ajouté" value={adding.grams} step={adding.grams >= 100 ? 25 : 10} min={5} max={2000} unit="g" onChange={(g) => setAdding({ ...adding, grams: g })} />
+                  <button className="btn sm primary" disabled={!adding.name.trim() || adding.busy} onClick={addDish}>
+                    {adding.busy ? 'Calcul…' : 'Ajouter'}
+                  </button>
+                </div>
+                <button className="btn sm secondary" style={{ marginTop: 8 }} onClick={() => setAdding(null)}>Annuler</button>
+                {addError && <p className="w-sub" role="alert">{addError}</p>}
+              </div>
+            ) : (
+              <button className="btn sm secondary" style={{ marginTop: 10 }} onClick={() => setAdding({ name: '', grams: 100 })}>
+                <Plus size={16} aria-hidden /> Ajouter un plat
+              </button>
+            )}
+            {(() => {
+              const t = meal.items.filter((i) => !i.removed).reduce((a, i) => ({ k: a.k + i.kcal, p: a.p + i.proteinG, c: a.c + i.carbsG, f: a.f + i.fatG }), { k: 0, p: 0, c: 0, f: 0 });
+              return (
+                <p className="w-sub" style={{ margin: '12px 0 0' }} aria-live="polite">
+                  Total : <strong>{fmtInt(t.k)} kcal</strong> · protéines {Math.round(t.p)} g · glucides {Math.round(t.c)} g · lipides {Math.round(t.f)} g
+                </p>
+              );
+            })()}
+            <button className="btn primary" style={{ marginTop: 14 }} disabled={!!adding?.busy || !meal.items.some((i) => !i.removed)} onClick={async () => (await run({ type: 'meal.update', id: meal.m.id, label: meal.label, items: meal.items })) && setMeal(null)}>
               Enregistrer
             </button>
             <button className="btn danger" style={{ width: '100%', marginTop: 10 }} onClick={async () => (await run({ type: 'meal.delete', id: meal.m.id })) && setMeal(null)}>

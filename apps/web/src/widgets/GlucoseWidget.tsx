@@ -24,8 +24,15 @@ function MealPinShape({ cx, cy, pin }: { cx?: number; cy?: number; pin: MealPin 
 export function GlucoseWidget({ d }: { d: DashboardDTO }) {
   const g = d.glucose;
   const isCgm = g.mode === 'cgm';
-  const data = g.points.map((p) => ({ x: hourOf(p.t), v: p.v, level: 'level' in p ? p.level : undefined }));
-  const yMax = isCgm ? Math.max(1.6, ...data.map((p) => p.v + 0.1)) : 1.08;
+  // Partie mesurée/estimée jusqu'à maintenant (v) et prévision après (vf, en pointillés) : le
+  // dernier point passé porte les deux valeurs pour que les deux tracés se raccordent.
+  const data = g.points.map((p, i, all) => {
+    const fc = 'forecast' in p && !!p.forecast;
+    const nextFc = !fc && 'forecast' in (all[i + 1] ?? {}) && !!(all[i + 1] as { forecast?: boolean }).forecast;
+    return { x: hourOf(p.t), v: fc ? undefined : p.v, vf: fc || nextFc ? p.v : undefined, level: 'level' in p ? p.level : undefined, forecast: fc };
+  });
+  const hasForecast = data.some((p) => p.forecast);
+  const yMax = isCgm ? Math.max(1.6, ...data.map((p) => (p.v ?? p.vf ?? 0) + 0.1)) : 1.08;
   const yMin = isCgm ? 0.5 : 0;
   const pinY = yMax - (isCgm ? 0.1 : 0.08);
   const nowH = new Date().getHours() + new Date().getMinutes() / 60;
@@ -59,7 +66,7 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
       {!isCgm && g.mode === 'estimated' && (
         <p className="w-sub" style={{ margin: '0 0 6px' }}>
           {g.meals.length
-            ? `Impact estimé à partir de tes repas photographiés · pic ${g.peakLevel ? LEVEL_LABEL[g.peakLevel].toLowerCase() : '—'}`
+            ? `Impact estimé à partir de tes repas · pic ${g.peakForecast ? 'attendu ' : ''}${g.peakLevel ? LEVEL_LABEL[g.peakLevel].toLowerCase() : '—'}${g.peakAt ? ` vers ${fmtH(Math.round(hourOf(g.peakAt) * 4) / 4)}` : ''}`
             : 'Photographie un repas pour voir son impact estimé.'}
         </p>
       )}
@@ -103,14 +110,16 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
               content={({ active, payload }) => {
                 if (!active || !payload?.length) return null;
                 const p = payload[0].payload as (typeof data)[number];
+                const v = p.v ?? p.vf ?? 0;
                 return (
                   <div style={{ background: C.ink, color: '#fff', padding: '6px 10px', borderRadius: 10, fontSize: 12 }}>
-                    <strong>{fmtH(p.x)}</strong> · {isCgm ? `${fmtGL(p.v)} g/L` : `impact ${LEVEL_LABEL[p.level ?? 'low'].toLowerCase()}`}
+                    <strong>{fmtH(p.x)}</strong> · {isCgm ? `${fmtGL(v)} g/L` : `${p.forecast ? 'prévision : ' : ''}impact ${LEVEL_LABEL[p.level ?? 'low'].toLowerCase()}`}
                   </div>
                 );
               }}
             />
             <Area type="monotone" dataKey="v" stroke={C.primary} strokeWidth={2} fill="url(#gfill)" isAnimationActive animationDuration={1200} dot={false} activeDot={{ r: 5, fill: C.primary, stroke: '#fff', strokeWidth: 2 }} />
+            {hasForecast && <Area type="monotone" dataKey="vf" stroke={C.primary} strokeWidth={2} strokeDasharray="5 4" fill="url(#gfill)" fillOpacity={0.5} isAnimationActive={false} dot={false} connectNulls={false} activeDot={{ r: 5, fill: C.primary, stroke: '#fff', strokeWidth: 2 }} />}
             <ReferenceLine x={Math.min(24, nowH)} stroke={C.ink} strokeOpacity={0.3} strokeDasharray="2 4" />
             {g.meals.map((m) => (
               <ReferenceDot key={m.id} x={hourOf(m.at)} y={pinY} r={14} ifOverflow="visible" shape={(p: { cx?: number; cy?: number }) => <MealPinShape {...p} pin={m} />} />
@@ -118,6 +127,7 @@ export function GlucoseWidget({ d }: { d: DashboardDTO }) {
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      {hasForecast && <p className="w-sub" style={{ margin: '4px 0 0' }}>Pointillés = prévision des prochaines heures, d'après ce que tu as mangé.</p>}
       {isCgm && g.mode === 'cgm' && <p className="w-sub" style={{ margin: '4px 0 0' }}>Zone cible {fmtGL(g.target[0])} – {fmtGL(g.target[1])} g/L · vignettes = repas photographiés</p>}
     </section>
   );

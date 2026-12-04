@@ -65,8 +65,12 @@ export type GlycemicLevel = 'low' | 'moderate' | 'high';
  * Courbe d'« impact glycémique estimé » (sans capteur) : réponse modélisée à partir de la charge
  * glycémique de chaque repas photographié. Valeur 0-1 sans unité, affichée en niveaux, JAMAIS en g/L.
  */
-export function estimatedGlycemicCurve(date: string, meals: Meal[], untilHour = 24) {
-  const pts: Array<{ t: string; v: number; level: GlycemicLevel }> = [];
+export function estimatedGlycemicCurve(date: string, meals: Meal[], nowHour = 24) {
+  const pts: Array<{ t: string; v: number; level: GlycemicLevel; forecast?: boolean }> = [];
+  // Au-delà de « maintenant », on prolonge en prévision jusqu'à 3 h après le dernier repas.
+  const day0 = atTime(date, 0, 0).getTime();
+  const lastMealH = meals.reduce((a, m) => Math.max(a, (new Date(m.at).getTime() - day0) / 3_600_000), 0);
+  const untilHour = Math.min(24, Math.max(nowHour, lastMealH + 3));
   for (let m = 6 * 60; m <= untilHour * 60; m += 15) {
     const t = atTime(date, 0, m);
     let gl = 0;
@@ -76,7 +80,8 @@ export function estimatedGlycemicCurve(date: string, meals: Meal[], untilHour = 
       gl += mealGlycemicLoad(meal) * (dt / 35) * Math.exp(1 - dt / 35);
     }
     const v = round(Math.min(1, 0.12 + gl / 45), 3);
-    pts.push({ t: t.toISOString(), v, level: v < 0.35 ? 'low' : v < 0.65 ? 'moderate' : 'high' });
+    const forecast = m / 60 > nowHour;
+    pts.push({ t: t.toISOString(), v, level: v < 0.35 ? 'low' : v < 0.65 ? 'moderate' : 'high', ...(forecast ? { forecast } : {}) });
   }
   return pts;
 }

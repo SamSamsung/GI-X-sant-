@@ -294,3 +294,17 @@ test('hydratation : l’eau perdue en séance (valeur de la montre, sinon estim�
   assert.deepEqual(h2.sessions.find((x) => x.source === 'estimated')?.ml, 500);
   assert.equal(h2.drinkTargetMl - h2.baseDrinkMl, 1100);
 });
+
+test('glycémie estimée : un repas qui vient d’être pris est prolongé en prévision', async () => {
+  const { estimatedGlycemicCurve, toISODate } = await import('./index');
+  const day = toISODate(now);
+  const at = new Date(now); // repas pris « maintenant » (13 h 10)
+  const meal = { id: 'm', operatorId: 'x', date: day, at: at.toISOString(), label: 'Déjeuner', photo: { emoji: '🍚', hue: 0 }, origin: 'estimated', correctedByOperator: false,
+    items: [{ id: 'i', name: 'Riz basmati', emoji: '🍚', portion: 1, grams: 200, base: { proteinG: 5, carbsG: 58, fatG: 1, kcal: 260 }, glycemicIndex: 58, confidence: 1 }] } as never;
+  const pts = estimatedGlycemicCurve(day, [meal], 13 + 10 / 60);
+  const past = pts.filter((p) => !p.forecast);
+  const future = pts.filter((p) => p.forecast);
+  assert.ok(past.every((p) => p.level === 'low'), 'avant le repas, impact bas');
+  assert.ok(future.length >= 11, 'prévision sur ~3 h');
+  assert.ok(future.some((p) => p.level === 'high'), 'le riz donne un pic élevé attendu');
+});
