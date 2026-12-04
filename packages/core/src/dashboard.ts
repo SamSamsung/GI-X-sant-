@@ -2,7 +2,7 @@
 import { calibrationStatus, type CalibrationStatus } from './calibration';
 import { buildContext, type OpContext } from './context';
 import { estimateHydration, type HydrationEstimate } from './hydration';
-import { estimatedGlycemicCurve, mealTotals, type GlycemicLevel } from './nutrition';
+import { estimatedGlycemicCurve, glucoseSmoothness, mealTotals, type GlycemicLevel } from './nutrition';
 import { dayFraction, SCORE_KEYS, scoresForDate, trend, type TrendDir } from './scoring';
 import type { DataStore } from './store';
 import type {
@@ -54,7 +54,7 @@ export interface DashboardDTO {
   goal: { type: string; label: string };
   glucose:
     | { mode: 'cgm'; unit: 'g/L'; target: [number, number]; points: Array<{ t: string; v: number }>; meals: MealPin[]; last?: number; timeInRange?: number }
-    | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel; forecast?: boolean }>; meals: MealPin[]; peakLevel: GlycemicLevel | null; peakAt?: string; peakForecast?: boolean };
+    | { mode: 'estimated'; points: Array<{ t: string; v: number; level: GlycemicLevel; forecast?: boolean }>; meals: MealPin[]; peakLevel: GlycemicLevel | null; peakAt?: string; peakValue?: number; peakForecast?: boolean; smoothness: 'smooth' | 'waves' | 'spiky'; zones: { low: number; high: number } };
   sleep: null | { session: SleepSession; segments: SleepSegment[]; asleepMin: number; score: number | null; origin: DataOrigin; provisional: boolean };
   intake: {
     totals: Macros;
@@ -177,7 +177,7 @@ export function buildDashboard(store: DataStore, operatorId: string, now = new D
     const pts = estimatedGlycemicCurve(day, meals, nowH);
     const peak = pts.reduce<'low' | 'moderate' | 'high' | null>((a, p) => (p.level === 'high' || a === 'high' ? 'high' : p.level === 'moderate' || a === 'moderate' ? 'moderate' : 'low'), null);
     const top = pts.reduce<(typeof pts)[number] | undefined>((a, p) => (!a || p.v > a.v ? p : a), undefined);
-    glucose = { mode: 'estimated', points: pts, meals: mealPins(meals), peakLevel: meals.length ? peak : null, peakAt: meals.length ? top?.t : undefined, peakForecast: meals.length ? !!top?.forecast : undefined };
+    glucose = { mode: 'estimated', points: pts, meals: mealPins(meals), peakLevel: meals.length ? peak : null, peakAt: meals.length ? top?.t : undefined, peakValue: meals.length ? top?.v : undefined, peakForecast: meals.length ? !!top?.forecast : undefined, smoothness: glucoseSmoothness(pts.map((p) => p.v)), zones: { low: 0.7, high: 1.4 } };
   }
 
   // Sommeil

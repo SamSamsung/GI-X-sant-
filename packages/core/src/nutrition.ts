@@ -61,27 +61,45 @@ export function mealTotals(meals: Meal[]): Macros {
 
 export type GlycemicLevel = 'low' | 'moderate' | 'high';
 
+/** Repères de glycémie (g/L) utilisés pour la courbe estimée. */
+export const GLUCOSE_ZONES = { low: 0.7, base: 0.88, high: 1.4 } as const;
+
 /**
- * Courbe d'« impact glycémique estimé » (sans capteur) : réponse modélisée à partir de la charge
- * glycémique de chaque repas photographié. Valeur 0-1 sans unité, affichée en niveaux, JAMAIS en g/L.
+ * Glycémie estimée (sans capteur), en g/L : réponse modélisée à partir de la charge glycémique
+ * (CG) de chaque repas. Base à jeun 0,88 g/L ; montée progressive en S, pic ≈ 45 min après le repas
+ * (+0,014 g/L par point de CG) ; après un repas chargé (CG > 15), petit creux réactionnel vers 2 h 30.
+ * C'est une ESTIMATION pédagogique (forme de la courbe), pas une mesure.
  */
 export function estimatedGlycemicCurve(date: string, meals: Meal[], nowHour = 24) {
   const pts: Array<{ t: string; v: number; level: GlycemicLevel; forecast?: boolean }> = [];
-  // Au-delà de « maintenant », on prolonge en prévision jusqu'à 3 h après le dernier repas.
+  // Au-delà de « maintenant », on prolonge en prévision jusqu’à 4 h après le dernier repas.
   const day0 = atTime(date, 0, 0).getTime();
   const lastMealH = meals.reduce((a, m) => Math.max(a, (new Date(m.at).getTime() - day0) / 3_600_000), 0);
-  const untilHour = Math.min(24, Math.max(nowHour, lastMealH + 3));
-  for (let m = 6 * 60; m <= untilHour * 60; m += 15) {
+  const untilHour = Math.min(24, Math.max(nowHour, lastMealH + 4));
+  for (let m = 6 * 60; m <= untilHour * 60; m += 10) {
     const t = atTime(date, 0, m);
-    let gl = 0;
+    let v: number = GLUCOSE_ZONES.base;
     for (const meal of meals) {
       const dt = (t.getTime() - new Date(meal.at).getTime()) / 60000;
-      if (dt < 0 || dt > 180) continue;
-      gl += mealGlycemicLoad(meal) * (dt / 35) * Math.exp(1 - dt / 35);
+      if (dt < 0 || dt > 240) continue;
+      const gl = mealGlycemicLoad(meal);
+      v += gl * 0.014 * (dt / 45) ** 2 * Math.exp(2 * (1 - dt / 45));
+      if (gl > 15) v -= Math.min(0.25, (gl - 15) * 0.012) * Math.exp(-(((dt - 150) / 35) ** 2));
     }
-    const v = round(Math.min(1, 0.12 + gl / 45), 3);
+    v = round(Math.min(2.2, v), 2);
     const forecast = m / 60 > nowHour;
-    pts.push({ t: t.toISOString(), v, level: v < 0.35 ? 'low' : v < 0.65 ? 'moderate' : 'high', ...(forecast ? { forecast } : {}) });
+    pts.push({ t: t.toISOString(), v, level: glucoseLevel(v), ...(forecast ? { forecast } : {}) });
   }
   return pts;
+}
+
+/** stable (≤ 1,10 g/L) · montée modérée (≤ 1,40) · pic élevé (> 1,40). */
+export const glucoseLevel = (v: number): GlycemicLevel => (v <= 1.1 ? 'low' : v <= GLUCOSE_ZONES.high ? 'moderate' : 'high');
+
+/** Lissage de la journée : écart entre le plus haut et le plus bas de la courbe estimée. */
+export function glucoseSmoothness(values: number[]): 'smooth' | 'waves' | 'spiky' {
+  if (!values.length) return 'smooth';
+  const hi = Math.max(...values);
+  const lo = Math.min(...values);
+  return hi > GLUCOSE_ZONES.high || lo < GLUCOSE_ZONES.low ? 'spiky' : hi - lo > 0.3 ? 'waves' : 'smooth';
 }

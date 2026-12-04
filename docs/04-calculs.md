@@ -183,11 +183,13 @@ Le dégradé est continu : rouge 0, rouge doux 30, orange 45, orange-jaune 60, j
 - le tableau de bord affiche le détail : base, eau perdue par séance et son origine (montre ou estimation) ;
 - la « forte chaleur » est signalée à partir de 27 °C.
 
-**Impact glycémique estimé** (`nutrition.ts`) — il n'y a pas de capteur, donc la courbe est **sans valeur en g/L** :
+**Glycémie estimée** (`nutrition.ts`) — sans capteur, la courbe donne des **valeurs estimées en g/L** (badge « Estimation ») pour montrer la *forme* de la journée ; ce n'est pas une mesure :
 - **charge glycémique d'un repas** : `CG = Σ IG × glucides ÷ 100` ;
-- **réponse modélisée** toutes les 15 min pendant 3 h après le repas : `CG × (t ÷ 35) × e^(1 − t ÷ 35)`, avec un pic vers 35 min ;
-- **niveau affiché** = `0,12 + somme ÷ 45`, plafonné à 1 : **bas** sous 0,35, **modéré** sous 0,65, **élevé** au-delà ;
-- **prévision** : jusqu'à « maintenant », la courbe est en trait plein ; au-delà, elle continue **en pointillés** jusqu'à 3 h après le dernier repas, pour voir tout de suite le pic attendu (« pic attendu élevé vers 13h45 »). Ce calcul est local, il n'appelle pas l'IA.
+- **base à jeun** 0,88 g/L ; chaque repas ajoute une montée progressive en S : `CG × 0,014 × (t ÷ 45)² × e^(2 × (1 − t ÷ 45))` (pic ≈ 45 min après) ;
+- après un repas chargé (CG > 15), **creux réactionnel** vers 2 h 30 : `− min(0,25 ; (CG − 15) × 0,012)` en cloche ;
+- un point toutes les 10 min ; **zones** : bas < 0,70 · cible 0,70 – 1,40 · haut > 1,40 g/L ;
+- **lissage de la journée** : « courbe lisse » (écart ≤ 0,30 g/L, dans la cible), « quelques vagues » (écart > 0,30), « pic marqué » (au-dessus de 1,40 ou sous 0,70), avec un conseil adapté. Le but expliqué à l'opérateur : une courbe la plus lisse possible ;
+- **prévision** : trait plein jusqu'à « maintenant », puis **pointillés** jusqu'à 4 h après le dernier repas (« pic attendu vers 13h45 »). Calcul local, sans IA.
 
 **Modifier un repas** (Historique › Nutrition) : on peut changer les quantités, retirer un aliment ou **ajouter un plat**. Les apports du plat ajouté sont calculés comme à la saisie (API Claude si une clé est configurée, sinon le référentiel interne). Le total du repas s'affiche en direct ; une fois enregistré, les apports du jour, le score Nutrition et la courbe glycémique sont recalculés.
 

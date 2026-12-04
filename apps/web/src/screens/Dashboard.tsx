@@ -1,9 +1,10 @@
-import { Award, Bell, Camera, Flame, GlassWater, Moon, RefreshCw, SlidersHorizontal, Sparkles, Watch } from 'lucide-react';
+import { Award, Bell, Camera, Dumbbell, Flame, GlassWater, Moon, RefreshCw, SlidersHorizontal, Sparkles, Watch } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { DashboardDTO, DrinkPreset, ScoreKey, WidgetId, WidgetPref } from '@gix/core';
 import { fmtVolume } from '../components/DrinkIcon';
 import { BottomNav, type Tab } from '../components/BottomNav';
 import { Sheet } from '../components/Sheet';
+import { NewSessionSheet } from '../components/NewSessionSheet';
 import type { Api } from '../lib/api';
 import { haptic, setThemeColor, timeAgo } from '../lib/ui';
 import { CheckInCard, PainSheet, type Mood } from '../widgets/CheckIn';
@@ -31,6 +32,7 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
   const [d, setD] = useState<DashboardDTO | null>(null);
   const [checkMood, setCheckMood] = useState<Mood | null>(null);
   const [drinkOpen, setDrinkOpen] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(false);
   const [customize, setCustomize] = useState(false);
   const [badges, setBadges] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
@@ -213,11 +215,16 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
       <div className="dock">
         <div className="dock-inner">
           <div className="quick">
-            <button className={`btn light ${bump ? 'bump' : ''}`} onClick={() => { haptic(8); setDrinkOpen(true); }} aria-label="Ajouter une boisson">
-              <GlassWater size={18} aria-hidden /> + Boisson
-            </button>
-            <button className="btn primary-fill" onClick={() => { haptic(10); onPhoto(); }}>
-              <Camera size={18} aria-hidden /> Photo repas
+            <div className="quick-pair">
+              <button className={`btn light quick-sm ${bump ? 'bump' : ''}`} onClick={() => { haptic(8); setDrinkOpen(true); }} aria-label="Ajouter une boisson">
+                <GlassWater size={18} aria-hidden /> Boisson
+              </button>
+              <button className="btn light quick-sm" onClick={() => { haptic(10); onPhoto(); }} aria-label="Photo repas">
+                <Camera size={18} aria-hidden /> Repas
+              </button>
+            </div>
+            <button className="btn primary-fill" onClick={() => { haptic(10); setSessionOpen(true); }}>
+              <Dumbbell size={18} aria-hidden /> Ajouter une séance
             </button>
           </div>
           <BottomNav tab="home" onTab={onTab} />
@@ -243,6 +250,16 @@ export function Dashboard({ api, opId, onOpenScore, onSwitchProfile, onPhoto, on
           setCheckMood(null);
           await load();
           setToast({ text: 'Ressenti enregistré' });
+        }}
+      />
+      <NewSessionSheet
+        open={sessionOpen}
+        onClose={() => setSessionOpen(false)}
+        onSave={async (cmd) => {
+          await api.command(opId, cmd);
+          setSessionOpen(false);
+          await load();
+          setToast({ text: 'Séance ajoutée' });
         }}
       />
       <DrinkSheet

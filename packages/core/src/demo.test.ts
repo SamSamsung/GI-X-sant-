@@ -304,7 +304,10 @@ test('glycémie estimée : un repas qui vient d’être pris est prolongé en pr
   const pts = estimatedGlycemicCurve(day, [meal], 13 + 10 / 60);
   const past = pts.filter((p) => !p.forecast);
   const future = pts.filter((p) => p.forecast);
-  assert.ok(past.every((p) => p.level === 'low'), 'avant le repas, impact bas');
-  assert.ok(future.length >= 11, 'prévision sur ~3 h');
-  assert.ok(future.some((p) => p.level === 'high'), 'le riz donne un pic élevé attendu');
+  assert.ok(past.every((p) => p.v === 0.88), 'avant le repas, glycémie à jeun 0,88 g/L');
+  assert.ok(future.length >= 17, 'prévision sur ~3 h');
+  const peak = Math.max(...future.map((p) => p.v));
+  assert.ok(peak > 1.2 && peak < 1.6, `pic de riz plausible en g/L (${peak})`);
+  // courbe lisse : pas de saut de plus de 0,25 g/L en 10 min
+  assert.ok(pts.every((p, i) => i === 0 || Math.abs(p.v - pts[i - 1].v) <= 0.25));
 });
