@@ -188,7 +188,7 @@ Le dégradé est continu : rouge 0, rouge doux 30, orange 45, orange-jaune 60, j
 - **base à jeun** 0,88 g/L ; chaque repas ajoute une montée progressive en S : `CG × 0,014 × (t ÷ 45)² × e^(2 × (1 − t ÷ 45))` (pic ≈ 45 min après) ;
 - après un repas chargé (CG > 15), **creux réactionnel** vers 2 h 30 : `− min(0,25 ; (CG − 15) × 0,012)` en cloche ;
 - un point toutes les 10 min ; **zones** : bas < 0,70 · cible 0,70 – 1,40 · haut > 1,40 g/L ;
-- **lissage de la journée** : « courbe lisse » (écart ≤ 0,30 g/L, dans la cible), « quelques vagues » (écart > 0,30), « pic marqué » (au-dessus de 1,40 ou sous 0,70), avec un conseil adapté. Le but expliqué à l'opérateur : une courbe la plus lisse possible ;
+- **lissage de la journée** : « Stable » (écart ≤ 0,30 g/L, dans la cible), « Variable » (écart > 0,30), « Pic élevé » (au-dessus de 1,40 ou sous 0,70), avec une astuce courte si besoin. Le but expliqué à l'opérateur : une courbe la plus lisse possible ;
 - **prévision** : trait plein jusqu'à « maintenant », puis **pointillés** jusqu'à 4 h après le dernier repas (« pic attendu vers 13h45 »). Calcul local, sans IA.
 
 **Modifier un repas** (Historique › Nutrition) : on peut changer les quantités, retirer un aliment ou **ajouter un plat**. Les apports du plat ajouté sont calculés comme à la saisie (API Claude si une clé est configurée, sinon le référentiel interne). Le total du repas s'affiche en direct ; une fois enregistré, les apports du jour, le score Nutrition et la courbe glycémique sont recalculés.
